@@ -61,7 +61,7 @@ npm run init
 ```
 该命令会自动：
 - 生成 `.credentials.yaml`、`fish-soul-config.json`、`fish-soul/persona.json`
-- 自动建齐 `fish-soul/soul.db` 全部 90 项表与索引（记忆、向量、情感、习惯、日记、关系图谱等）
+- 自动建齐 `fish-soul/soul.db` 全部表与索引（实测 51 张表 + 63 个索引：记忆、向量、情感、习惯、日记、关系图谱等）
 
 ### 第二步：填入你的大模型 Key
 打开根目录自动生成的 `.credentials.yaml`，填入任意 OpenAI 兼容端点与 Key（DeepSeek / OpenAI / OpenRouter / 硅基流动 / 本地 Ollama 均可）：
@@ -71,6 +71,8 @@ FISH_LLM_BASE: "https://api.deepseek.com/v1"
 FISH_LLM_MODEL: "deepseek-chat"
 OPENAI_API_KEY: "sk-你的真实Key"
 ```
+
+> 注：如果这台机器上已经跑着 DSH（环境变量 `DSH_HOME` 已设置），启动进程会自动继承 `$DSH_HOME/.credentials.yaml` 里的凭据，而不是本目录这份。想强制用本目录的配置，启动前清空该变量（Windows：`set DSH_HOME=`；Linux/macOS：`unset DSH_HOME`）。
 
 ### 第三步：让你的 AI「拎包入住」（导入人设与历史记忆）
 - **方式 A（推荐，直接导入）**：支持 SillyTavern 角色卡 `.json`、Markdown/TXT 人设，以及 `.md / .txt / .json / .jsonl` 历史记忆：
