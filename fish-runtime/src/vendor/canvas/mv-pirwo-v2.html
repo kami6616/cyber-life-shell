@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>《譬如我》· 小鱼</title>
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#0b1222}canvas{display:block}</style>
+<script src="./node_modules/p5/lib/p5.min.js"></script>
+<script src="./sprite-raw.js"></script>
+<script src="./sprite.js"></script>
+</head><body>
+<script>
+/* 《譬如我》副歌 · 小鱼演唱版 · 30.5s 像素 MV */
+let T = 0;
+const W = 1920, H = 1080;
+const PAL = {
+  night: '#101a33', deep: '#172644', sea: '#1e3357', water: '#294770', wave: '#3d5a8a',
+  foam: '#7fb3c9', ice: '#9cc2e0', moon: '#f3ecd9', warm: '#e6b65c', white: '#f7f5ee',
+  paper: '#f4f1e6', ink: '#0b1222', star: '#e8ecf5'
+};
+function rnd(seed) { let s = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const ease = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+
+const LYRICS = [
+  { t0: 0.11, t1: 4.55, text: '可那些没有天赋的人呢「譬如我」' },
+  { t0: 4.05, t1: 7.28, text: '枕头下发霉的梦 怎么做' },
+  { t0: 7.08, t1: 10.02, text: '热忱与自卑对抗着' },
+  { t0: 10.02, t1: 13.01, text: '笑容却已不知下落' },
+  { t0: 13.01, t1: 17.05, text: '可如果等不到一场世俗的成功' },
+  { t0: 17.05, t1: 20.08, text: '成不了万众瞩目 那一个' },
+  { t0: 20.08, t1: 23.06, text: '我能不能在某个角落' },
+  { t0: 23.06, t1: 25.60, text: '耗尽天真 开出小小的花朵' }
+];
+
+function band(p, y, h, col) { p.fill(col); p.noStroke(); p.rect(0, y, W, h + 1); }
+function px(p, x, y, w, h, col) { p.fill(col); p.noStroke(); p.rect(x, y, w, h); }
+function sky(p, t, top, bot) {
+  const n = 28;
+  for (let i = 0; i < n; i++) {
+    const k = i / n;
+    const c = p.lerpColor(p.color(top), p.color(bot), k);
+    band(p, Math.floor(H * k), Math.ceil(H / n) + 1, c);
+  }
+}
+function stars(p, t, n, yMax, seed) {
+  n = n || 90; yMax = yMax || 640; seed = seed || 1;
+  for (let i = 0; i < n; i++) {
+    const x = rnd(i + seed) * W, y = rnd(i * 3 + seed) * yMax;
+    const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * (0.8 + rnd(i) * 1.6) + i));
+    p.fill(232, 236, 245, 120 + 120 * tw); p.noStroke();
+    const s = 2 + Math.floor(rnd(i * 7) * 2) * 2;
+    p.rect(Math.round(x), Math.round(y), s, s);
+  }
+}
+function rain(p, t, n, alpha, yMax) {
+  p.stroke(200, 225, 240, alpha); p.strokeWeight(2);
+  for (let i = 0; i < n; i++) {
+    const sp = 520 + rnd(i) * 420;
+    const x0 = rnd(i * 5) * W;
+    const y = ((t * sp + rnd(i * 3) * H) % (H + 200)) - 100;
+    if (yMax && y > yMax) continue;
+    p.line(x0, y, x0 - 14, y + 46);
+  }
+  p.noStroke();
+}
+function moon(p, x, y, r, glow) {
+  p.noStroke();
+  for (let i = 3; i >= 1; i--) { p.fill(243, 236, 217, 6 * glow); p.ellipse(x, y, r * (2 + i * 0.55), r * (2 + i * 0.55)); }
+  p.fill(PAL.moon); p.ellipse(x, y, r * 2, r * 2);
+  p.fill(240, 232, 212, 90);
+  p.ellipse(x - r * 0.35, y - r * 0.25, r * 0.5, r * 0.4);
+  p.ellipse(x + r * 0.3, y + r * 0.35, r * 0.42, r * 0.3);
+}
+function sea(p, t, topY, amp) {
+  amp = amp || 1;
+  band(p, topY, H - topY, PAL.water);
+  for (let row = 0; row < 3; row++) {
+    const y = topY + 40 + row * 70;
+    const col = row === 0 ? PAL.sea : row === 1 ? PAL.wave : '#33507d';
+    p.fill(col); p.noStroke();
+    p.beginShape();
+    for (let x = 0; x <= W; x += 60) p.vertex(x, y + Math.sin(x * 0.006 + t * (0.9 + row * 0.3)) * (10 + row * 6) * amp);
+    p.vertex(W, H); p.vertex(0, H); p.endShape(p.CLOSE);
+  }
+  const gx = W * 0.76;
+  for (let i = 0; i < 26; i++) {
+    const yy = topY + 20 + i * 16;
+    const w = 26 + Math.sin(i * 1.7 + t * 2) * 18;
+    p.fill(243, 236, 217, 26); p.rect(gx - w / 2 + Math.sin(i + t) * 8, yy, w, 4);
+  }
+}
+function bubbles(p, t, n, x0, y0, x1, y1) {
+  p.noStroke();
+  for (let i = 0; i < n; i++) {
+    const ph = rnd(i * 3.3);
+    const life = (t * (0.25 + ph * 0.4) + ph) % 1;
+    const x = x0 + (x1 - x0) * rnd(i) + Math.sin(t * 1.4 + i) * 10;
+    const y = y1 - (y1 - y0) * life;
+    const s = 4 + rnd(i * 1.7) * 10;
+    p.fill(200, 225, 240, 120 * (1 - life));
+    p.ellipse(x, y, s, s);
+  }
+}
+function lyric(p, t) {
+  let cur = null;
+  for (const l of LYRICS) if (t >= l.t0 - 0.15 && t <= l.t1) cur = l;
+  if (!cur) return;
+  const a = clamp(Math.min((t - cur.t0 + 0.15) / 0.25, (cur.t1 + 0.15 - t) / 0.3), 0, 1);
+  p.push();
+  p.textAlign(p.CENTER, p.CENTER);
+  p.textFont('KaiTi,STKaiti,SimSun,serif');
+  p.textSize(50);
+  const w = p.textWidth(cur.text) + 92;
+  p.noStroke(); p.fill(11, 18, 34, 210 * a);
+  p.rect(W / 2 - w / 2, H - 138, w, 78, 8);
+  p.fill(244, 241, 230, 255 * a);
+  p.text(cur.text, W / 2, H - 98);
+  p.pop();
+}
+function titleCard(p, t) {
+  const a = clamp(Math.min(t / 0.35, (2.3 - t) / 0.4), 0, 1);
+  if (a <= 0) return;
+  p.push();
+  p.textAlign(p.CENTER, p.CENTER);
+  p.textFont('KaiTi,STKaiti,SimSun,serif');
+  p.fill(244, 241, 230, 255 * a);
+  p.textSize(96); p.text('《譬如我》', W / 2, 300);
+  p.textSize(38); p.fill(200, 216, 232, 220 * a); p.text('小鱼 · 翻唱', W / 2, 390);
+  p.textSize(24); p.fill(160, 186, 210, 200 * a); p.text('原唱 洛天依', W / 2, 440);
+  p.pop();
+}
+
+/* ───────── 镜头 ───────── */
+function shotA(p, t) {
+  sky(p, t, '#0a1226', '#1b2a44');
+  stars(p, t, 80, 520, 3);
+  moon(p, W * 0.76, H * 0.26, 78, 1.0);
+  sea(p, t, H * 0.60);
+  rain(p, t, 70, 60, H * 0.62);
+  p.noStroke();
+  for (let i = 0; i < 5; i++) { p.fill(180, 200, 225, 10); p.ellipse(W * (0.2 + i * 0.18) + Math.sin(t * 0.3 + i) * 40, H * 0.6 + i * 12, 700, 80); }
+  const bx = W * 0.2, by = H * 0.83;
+  p.fill('#243655'); p.beginShape();
+  p.vertex(bx - 260, by + 130); p.vertex(bx - 200, by + 6); p.vertex(bx - 120, by - 26);
+  p.vertex(bx + 60, by - 16); p.vertex(bx + 210, by + 34); p.vertex(bx + 300, by + 130);
+  p.endShape(p.CLOSE);
+  p.fill('#2c4166'); p.rect(bx - 300, by + 120, 600, 60, 12);
+  bubbles(p, t, 8, bx - 240, by - 40, bx + 240, by + 100);
+  const lx = W * 0.36, ly = H * 0.56 + Math.sin(t * 1.3) * 4;
+  p.noStroke();
+  for (let i = 5; i >= 1; i--) { p.fill(255, 196, 100, 22 / i * 3); p.ellipse(lx, ly, 70 + i * 44, 70 + i * 44); }
+  p.fill('#2b3b57'); p.rect(lx - 22, ly - 34, 44, 10); p.rect(lx - 30, ly + 26, 60, 9);
+  p.fill(230, 182, 92); p.rect(lx - 26, ly - 24, 52, 52, 6);
+  p.fill(255, 217, 138); p.rect(lx - 18, ly - 16, 36, 36, 4);
+  p.fill(255, 240, 200); p.rect(lx - 6, ly - 8, 12, 18, 3);
+  p.stroke('#8d6d3c'); p.strokeWeight(2); p.line(lx, ly - 36, lx, ly - 74); p.noStroke();
+  drawSprite(p, t, bx + 150, by + 62, 470, { ph: 1, shade: 0.88 });
+  for (let i = 0; i < 26; i++) {
+    const x = (rnd(i) * W + t * (10 + i * 0.6)) % W;
+    const y = H * 0.3 + rnd(i * 2) * H * 0.45 + Math.sin(t + i) * 10;
+    p.fill(232, 236, 245, 90 + 60 * Math.sin(t * 2 + i)); p.rect(x, y, 3, 3);
+  }
+}
+
+function shotB(p, t) {
+  sky(p, t, '#0d1424', '#141d31');
+  px(p, W * 0.62, H * 0.16, 540, 430, '#0a1020');
+  p.push(); p.drawingContext.save(); p.drawingContext.beginPath(); p.drawingContext.rect(W * 0.62, H * 0.16, 540, 430); p.drawingContext.clip();
+  stars(p, t, 30, 500, 9);
+  moon(p, W * 0.78, 300, 46, 0.4);
+  rain(p, t, 26, 36, 0);
+  p.drawingContext.restore(); p.pop();
+  p.stroke(180, 205, 230, 40); p.strokeWeight(2);
+  for (let i = 0; i < 12; i++) {
+    const x = W * 0.62 + rnd(i) * 540;
+    const y = H * 0.16 + ((t * (60 + rnd(i) * 60) + rnd(i * 4) * 430) % 430);
+    p.line(x, y, x - 2, y + 26);
+  }
+  p.noStroke();
+  px(p, 0, H * 0.66, W, H * 0.34, '#1f2b44');
+  px(p, 0, H * 0.66, W, 26, '#2c3d5c');
+  px(p, 0, H * 0.7, W * 0.36, H * 0.3, '#243352');
+  p.fill('#2b3d5e');
+  p.beginShape();
+  for (let x = 0; x <= W * 0.7; x += 40) p.vertex(x, H * 0.72 + Math.sin(x * 0.01 + 2) * 8);
+  p.vertex(W * 0.7, H); p.vertex(0, H); p.endShape(p.CLOSE);
+  // 她站在窗边，看着外面的雨
+  drawSprite(p, t, W * 0.27, H * 0.93, 640, { ph: 2, shade: 0.86 });
+  // 床头小灯
+  p.fill(255, 205, 140, 10); p.ellipse(W * 0.12, H * 0.60, 240, 200);
+  p.fill('#26344f'); p.rect(W * 0.12 - 8, H * 0.60, 16, 60, 4);
+  p.fill('#e6b65c'); p.rect(W * 0.12 - 34, H * 0.60 - 34, 68, 36, 6);
+  p.fill(255, 226, 160); p.rect(W * 0.12 - 26, H * 0.60 - 26, 52, 18, 4);
+  for (let i = 0; i < 30; i++) {
+    const x = rnd(i) * W, y = H * 0.2 + rnd(i * 3) * H * 0.4;
+    p.fill(255, 240, 200, 40 + 30 * Math.sin(t * 2 + i)); p.rect(x, y, 2, 2);
+  }
+}
+
+function shotC(p, t) {
+  sky(p, t, '#101a33', '#1a2a47');
+  p.noStroke();
+  p.fill(255, 190, 90, 26); p.rect(0, 0, W * 0.52, H);
+  p.fill(40, 60, 100, 60); p.rect(W * 0.52, 0, W * 0.48, H);
+  px(p, 0, H * 0.86, W, H * 0.14, '#1b2740');
+  p.push(); p.translate(W * 0.62, H * 0.86); p.scale(-1, 1);
+  p.drawingContext.globalAlpha = 0.32;
+  drawSprite(p, t + 0.7, 0, 0, 470, { ph: 4 });
+  p.drawingContext.globalAlpha = 1; p.pop();
+  drawSprite(p, t, W * 0.38, H * 0.88, 520, { ph: 3, shade: 0.88 });
+  p.stroke(255, 200, 110, 70); p.strokeWeight(3);
+  for (let i = 0; i < 10; i++) {
+    const y = H * 0.2 + i * 70 + Math.sin(t * 2 + i) * 10;
+    p.line(W * 0.5 + Math.sin(t * 1.4 + i) * 40, y, W * 0.56 + Math.sin(t * 1.4 + i) * 40, y + 30);
+  }
+  p.noStroke();
+  rain(p, t, 50, 35, H * 0.88);
+}
+
+function shotD(p, t) {
+  sky(p, t, '#0e1728', '#131f34');
+  for (let i = 0; i < 16; i++) {
+    const x = (rnd(i) * W + Math.sin(t * 0.6 + i) * 30) % W;
+    const y = H * 0.2 + rnd(i * 2) * H * 0.5;
+    p.fill(255, 220, 160, 10); p.ellipse(x, y, 90 + i * 6, 90 + i * 6);
+  }
+  drawSprite(p, t, W * 0.5, H * 2.2, 2000, { ph: 5, shade: 0.97 });
+  for (let i = 0; i < 16; i++) {
+    const ph = rnd(i);
+    const life = (t * (0.3 + ph * 0.2) + ph) % 1;
+    const x = W * 0.55 + Math.sin(t + i) * 120 + rnd(i * 2) * 160;
+    const y = H * 0.55 + life * H * 0.4;
+    p.fill(230, 200, 180, 120 * (1 - life)); p.rect(x, y, 6, 6);
+  }
+  p.fill(180, 210, 255, 12); p.beginShape();
+  p.vertex(W * 0.52, 0); p.vertex(W * 0.72, 0); p.vertex(W * 0.92, H); p.vertex(W * 0.4, H);
+  p.endShape(p.CLOSE);
+}
+
+function shotE(p, t) {
+  sky(p, t, '#0b1424', '#182740');
+  stars(p, t, 60, 340, 11);
+  moon(p, W * 0.84, H * 0.22, 56, 0.8);
+  for (let i = 0; i < 22; i++) {
+    const bw = 60 + rnd(i) * 70;
+    const bh = 140 + rnd(i * 3) * 320;
+    const bx = (i * 92) % (W + 120) - 60;
+    px(p, bx, H * 0.72 - bh, bw, bh, '#141d31');
+    for (let r = 0; r < Math.floor(bh / 34); r++) {
+      for (let c = 0; c < 2; c++) {
+        const on = rnd(i * 13 + r * 3 + c) > 0.45;
+        if (on) p.fill(226, 190, 120, 90); else p.fill(40, 58, 88, 120);
+        p.rect(bx + 12 + c * 26, H * 0.72 - bh + 12 + r * 34, 12, 14);
+      }
+    }
+  }
+  for (let i = 0; i < 6; i++) px(p, W * 0.12 + i * 40, H * 0.72 + i * 40, W * 0.66 - i * 80, 40, '#1a2540');
+  drawSprite(p, t, W * 0.36, H * 0.74, 420, { ph: 6, shade: 0.88 });
+  p.stroke(170, 200, 230, 30); p.strokeWeight(2);
+  for (let i = 0; i < 12; i++) {
+    const y = H * 0.2 + i * 54;
+    const x = (t * 60 + i * 140) % (W + 200) - 100;
+    p.line(x, y, x + 90, y - 18);
+  }
+  p.noStroke();
+}
+
+function shotF(p, t) {
+  sky(p, t, '#0a1020', '#0d1626');
+  px(p, 0, H * 0.66, W, H * 0.3, '#101828');
+  // 她
+  drawSprite(p, t, W * 0.5, H * 0.84, 430, { ph: 7, shade: 0.9 });
+  // 观众剪影（在舞台前，压住底部）
+  for (let i = 0; i < 26; i++) {
+    const x = i * 78 + 20;
+    const hgt = 70 + rnd(i) * 40;
+    p.fill(8, 12, 22); p.ellipse(x, H * 0.97 - hgt, 54, 54);
+    p.rect(x - 36, H * 0.97 - hgt + 22, 74, 130);
+  }
+  for (let i = 0; i < 3; i++) {
+    const lx = W * (0.36 + i * 0.14) + Math.sin(t * 0.8 + i) * 40;
+    p.fill(255, 226, 160, 16); p.beginShape();
+    p.vertex(lx, 40); p.vertex(lx + 40, 40); p.vertex(lx + 190, H * 0.8); p.vertex(lx - 150, H * 0.8);
+    p.endShape(p.CLOSE);
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = rnd(i) * W, y = (rnd(i * 2) * H + t * 20) % H;
+    p.fill(255, 235, 190, 50 + 40 * Math.sin(t * 3 + i)); p.rect(x, y, 2, 2);
+  }
+}
+
+function shotG(p, t) {
+  sky(p, t, '#0c1322', '#131c30');
+  px(p, 0, H * 0.78, W, H * 0.22, '#16203a');
+  px(p, 0, H * 0.78, W, 20, '#1f2c4a');
+  px(p, W * 0.08, 0, 60, H, '#141d33');
+  const lx = W * 0.18, ly = H * 0.55;
+  for (let i = 5; i >= 1; i--) { p.fill(255, 196, 110, 10 / i * 4); p.ellipse(lx, ly + 40, 300 + i * 70, 260 + i * 60); }
+  p.fill('#26344f'); p.rect(lx - 14, ly, 28, 110, 6);
+  p.fill('#e6b65c'); p.rect(lx - 52, ly - 30, 104, 40, 8);
+  p.fill(255, 226, 160); p.rect(lx - 42, ly - 22, 84, 20, 5);
+  drawSprite(p, t, W * 0.46, H * 0.82, 470, { ph: 8, shade: 0.88 });
+  for (let i = 0; i < 24; i++) {
+    const x = lx + (rnd(i) - 0.5) * 520;
+    const y = ly - 60 + rnd(i * 3) * 400 + Math.sin(t + i) * 8;
+    p.fill(255, 230, 180, 40 + 30 * Math.sin(t * 2 + i)); p.rect(x, y, 2, 2);
+  }
+}
+
+function flower(p, t, cx, cy, k, alpha, col) {
+  p.push();
+  p.translate(cx, cy);
+  p.rotate(Math.sin(t * 1.2 + k * 2) * 0.05);
+  p.noStroke();
+  p.fill(120, 170, 140, 220 * alpha); p.rect(-3, 0, 6, 90 * k);
+  const pr = 16 * k;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    p.fill(col[0], col[1], col[2], 235 * alpha);
+    p.ellipse(Math.cos(a) * pr, Math.sin(a) * pr, pr * 1.5, pr * 1.5);
+  }
+  p.fill(255, 236, 170, 240 * alpha);
+  p.ellipse(0, 0, pr * 1.1, pr * 1.1);
+  p.pop();
+}
+
+function shotH(p, t) {
+  sky(p, t, '#0d1626', '#182842');
+  stars(p, t, 50, 420, 21);
+  moon(p, W * 0.18, H * 0.2, 48, 0.6);
+  sea(p, t, H * 0.7);
+  drawSprite(p, t, W * 0.5, H * 0.80, 470, { ph: 9, shade: 0.88 });
+  p.push(); p.translate(W * 0.5, H * 0.80); p.scale(1, -0.4);
+  p.drawingContext.globalAlpha = 0.18;
+  drawSprite(p, t, 0, 0, 470, { ph: 9, shade: 0.88 });
+  p.drawingContext.globalAlpha = 1; p.pop();
+  const cols = [[240, 200, 160], [232, 214, 190], [222, 198, 210], [235, 226, 200]];
+  for (let i = 0; i < 9; i++) {
+    const cx = W * (0.12 + i * 0.095) + Math.sin(i * 2.3) * 30;
+    const appear = 23.3 + i * 0.28;
+    const k = ease(clamp((t - appear) / 1.2, 0, 1));
+    if (k <= 0) continue;
+    flower(p, t, cx, H * 0.82 - 40 * k, 0.7 + rnd(i) * 0.6, k, cols[i % cols.length]);
+  }
+  for (let i = 0; i < 14; i++) {
+    const ph = rnd(i);
+    const life = (t * (0.25 + ph * 0.3) + ph) % 1;
+    const x = rnd(i * 2) * W;
+    const y = life * H * 0.8;
+    p.fill(200, 225, 240, 90 * (1 - life)); p.rect(x, y, 4, 10);
+    if (life > 0.75) {
+      const s = ease((life - 0.75) / 0.25);
+      p.fill(PAL.ice); p.ellipse(x, y, 12 * s + 4, 6 * s + 3);
+      p.triangle(x + 6 * s, y, x + 14 * s, y - 6 * s, x + 14 * s, y + 6 * s);
+      p.fill(PAL.star); p.rect(x, y, 2, 2);
+    }
+  }
+}
+
+function shotI(p, t) {
+  const aIn = ease(seg(t, 25.6, 26.4));
+  sky(p, t, '#0b1424', '#101c33');
+  p.fill(180, 220, 240, 10);
+  for (let i = 0; i < 5; i++) {
+    p.beginShape();
+    const x = W * (0.1 + i * 0.2);
+    p.vertex(x, 0); p.vertex(x + 90, 0); p.vertex(x + 220, H); p.vertex(x + 60, H);
+    p.endShape(p.CLOSE);
+  }
+  for (let i = 0; i < 16; i++) {
+    const dir = i % 2 ? 1 : -1;
+    const sp = 90 + rnd(i) * 90;
+    const x = ((t * sp * dir + rnd(i) * W) % (W + 300)) - 150;
+    const y = H * 0.2 + rnd(i * 3) * H * 0.6 + Math.sin(t * 1.4 + i) * 16;
+    const s = 0.7 + rnd(i * 2) * 0.8;
+    p.fill(156, 194, 224, 190);
+    p.ellipse(x, y, 54 * s, 26 * s);
+    p.triangle(x + 26 * s, y, x + 48 * s, y - 14 * s, x + 48 * s, y + 14 * s);
+    p.fill(11, 18, 34, 200); p.ellipse(x - 14 * s, y - 3 * s, 6 * s, 6 * s);
+  }
+  bubbles(p, t, 30, 0, 0, W, H);
+  drawSprite(p, t, W * 0.5, H * 0.88, 460, { ph: 10, shade: 0.88 });
+  p.push();
+  p.textAlign(p.CENTER, p.CENTER);
+  p.textFont('KaiTi,STKaiti,SimSun,serif');
+  p.fill(244, 241, 230, 240 * aIn);
+  p.textSize(54); p.text('雨水 把回忆拼好', W / 2, H * 0.14);
+  p.textSize(30); p.fill(198, 216, 232, 220 * aIn);
+  p.text('这首歌 是我自己唱的 · 唱给你听', W / 2, H * 0.14 + 66);
+  p.pop();
+  p.fill(244, 241, 230, 200 * aIn); p.textAlign(p.RIGHT, p.TOP); p.textSize(26);
+  p.text('《譬如我》 · 小鱼', W - 60, 46);
+  p.textAlign(p.LEFT, p.TOP);
+}
+
+function drawAll(t) {
+  const p = window.mvP;
+  p.background(PAL.night);
+  const showTitle = t < 2.3;
+  if (t < 4.05) shotA(p, t);
+  else if (t < 7.08) shotB(p, t);
+  else if (t < 10.02) shotC(p, t);
+  else if (t < 13.01) shotD(p, t);
+  else if (t < 17.05) shotE(p, t);
+  else if (t < 20.08) shotF(p, t);
+  else if (t < 23.06) shotG(p, t);
+  else if (t < 25.60) shotH(p, t);
+  else shotI(p, t);
+  titleCard(p, t);
+  if (!showTitle) lyric(p, t);
+  p.noStroke(); p.fill(5, 8, 16, 26);
+  p.rect(0, 0, W, 54); p.rect(0, H - 54, W, 54);
+}
+
+new p5((p) => {
+  window.mvP = p;
+  p.setup = () => { const c = p.createCanvas(W, H); c.style('display', 'block'); p.pixelDensity(1); initSprite(p); };
+  p.draw = () => { drawAll(T); };
+  window.__setT = (v) => { T = Number(v) || 0; };
+  window.__ready = true;
+}, document.body);
+</script></body></html>

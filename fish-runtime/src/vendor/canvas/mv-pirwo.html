@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#0e0e12}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<script>
+// ───── 参数 ─────────────────────────────────────────────
+const W = 1920, H = 1080;
+let T = 0;
+const S = 4; // 像素格：所有坐标都吸附到 4px
+
+// 配色（从她的三视图里取的）
+const C = {
+  night:  '#101a33', deep: '#172644', sea: '#1e3357', water: '#294770',
+  wave:   '#3d5a8a', foam: '#7fb3c9', ice: '#9cc2e0',
+  moon:   '#f3ecd9', warm: '#e6b65c', warm2: '#ffd98a',
+  white:  '#f7f5ee', paper: '#e9e6da',
+  dress:  '#1b2740', dress2: '#243353', apron: '#f4f1e6',
+  skin:   '#f5dfd0', blush: '#e0a6a6', hair: '#294770', hair2: '#4a7ab0',
+  star:   '#e8ecf5', ink: '#0b1222'
+};
+
+// 歌词（相对时间，秒）
+const LY = [
+  ['可那些没有天赋的人呢 譬如我', 0.15, 4.55],
+  ['枕头下发霉的梦 怎么做', 4.55, 7.85],
+  ['热忱与自卑对抗着', 7.85, 10.30],
+  ['笑容却已不知下落', 10.30, 13.12],
+  ['可如果等不到一场世俗的成功', 13.12, 17.60],
+  ['成不了万众瞩目 那一个', 17.60, 20.85],
+  ['我能不能在某个角落', 20.85, 23.60],
+  ['耗尽天真 开出小小的花朵', 23.60, 30.40]
+];
+
+function p5run(p) {
+  // ── 小工具 ──
+  const px = (x, y, w, h, col, a = 255) => { p.fill(col); p.noStroke(); p.rect(Math.round(x / S) * S, Math.round(y / S) * S, Math.round(w / S) * S, Math.round(h / S) * S); };
+  const dot = (x, y, r, col, a = 255) => { p.fill(col); p.noStroke(); p.circle(x, y, r * 2); };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * clamp(t, 0, 1);
+  const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+
+  // ── 背景层 ──
+  function sky(mode) {
+    p.background(mode === 'dawn' ? '#243a63' : C.night);
+    // 夜空渐变（用横条模拟像素感）
+    for (let i = 0; i < 26; i++) {
+      const y = i * 20;
+      const a = (1 - i / 26) * 40;
+      p.fill(20, 34, 66, a); p.noStroke(); p.rect(0, y, W, 20);
+    }
+    // 星星
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 137.5 + 40) % W, y = (i * 83.7) % 560;
+      const tw = 0.55 + 0.45 * Math.sin(T * 2 + i * 1.7);
+      if (tw > 0.35) dot(x, y, i % 7 === 0 ? 3 : 2, C.star, 120 + 120 * tw);
+    }
+  }
+
+  function moon(x, y, r, glow) {
+    if (glow > 0) for (let i = 3; i >= 1; i--) dot(x, y, r * (1 + i * 0.5), C.moon, 12 * glow);
+    dot(x, y, r, C.moon);
+    dot(x - r * 0.25, y - r * 0.2, r * 0.16, '#e2d7bd', 200);
+    dot(x + r * 0.3, y + r * 0.1, r * 0.1, '#e2d7bd', 160);
+  }
+
+  // 海浪：几层不同速度的波浪
+  function waves(baseY, phase, amp, col, alpha, step = 60) {
+    p.fill(col);
+    p.noStroke();
+    p.beginShape();
+    p.vertex(0, H);
+    p.vertex(0, baseY);
+    for (let x = 0; x <= W; x += step) {
+      const y = baseY + Math.sin(x * 0.004 + T * 1.1 + phase) * amp
+                     + Math.sin(x * 0.011 - T * 0.7 + phase * 2) * amp * 0.4;
+      p.vertex(x, y);
+    }
+    p.vertex(W, H);
+    p.endShape(p.CLOSE);
+  }
+
+  // 雨
+  function rain(n, t0, heavy) {
+    const k = ease(seg(T, t0, t0 + 1.2)) * (1 - ease(seg(T, t0 + 4.6, t0 + 6.2)));
+    if (k <= 0) return;
+    for (let i = 0; i < n * (heavy ? 1.6 : 1); i++) {
+      const sp = 900 + (i * 37) % 500;
+      const x = ((i * 211 + T * 260) % (W + 200)) - 100;
+      const y = ((i * 149 + T * sp) % (H + 120)) - 60;
+      p.stroke(156, 194, 224, 90 * k); p.strokeWeight(2);
+      p.line(x, y, x - 6, y + 26);
+    }
+  }
+
+  // ── 角色 ─────────────────────────────────────────────
+  // x,y = 脚底中心；h = 身高像素
+  function char(x, y, h, o = {}) {
+    const pose = o.pose || 'stand';
+    const expr = o.expr || 'smile';
+    const dir = o.dir || 1;        // 1 正面 0 侧
+    const u = h / 420;             // 单位
+    const bob = (o.bob === false) ? 0 : Math.sin(T * 2.4 + (o.ph || 0)) * 3 * u;
+    const sway = Math.sin(T * 1.6 + (o.ph || 0)) * 2 * u;
+    p.push();
+    p.translate(x, y + bob);
+    p.scale(dir, 1);
+
+    const R = (dx, dy, w, hh, col, a = 255) => px(dx * u, (dy) * u, w * u, hh * u, col, a);
+
+    // 影子
+    p.fill(8, 12, 24, 90); p.ellipse(0, 4 * u, 150 * u, 22 * u);
+
+    // 尾巴（从背后甩出）
+    const tailSwing = Math.sin(T * 1.9 + (o.ph || 0)) * 10 * u;
+    p.fill(C.water); p.noStroke();
+    p.beginShape();
+    p.vertex(20 * u, -120 * u);
+    p.vertex(70 * u + tailSwing, -30 * u);
+    p.vertex(150 * u + tailSwing * 1.4, 10 * u);
+    p.vertex(120 * u + tailSwing * 1.2, 40 * u);
+    p.vertex(40 * u, -60 * u);
+    p.endShape(p.CLOSE);
+    p.fill(C.sea);
+    p.beginShape();
+    p.vertex(70 * u + tailSwing, -30 * u);
+    p.vertex(150 * u + tailSwing * 1.4, 10 * u);
+    p.vertex(150 * u + tailSwing * 1.4, 34 * u);
+    p.vertex(96 * u + tailSwing * 1.2, 30 * u);
+    p.endShape(p.CLOSE);
+    // 尾鳍
+    p.fill(C.water);
+    p.triangle(150 * u + tailSwing * 1.4, 4 * u, 196 * u + tailSwing * 1.5, -18 * u, 189 * u + tailSwing * 1.5, 46 * u);
+    p.triangle(150 * u + tailSwing * 1.4, 14 * u, 118 * u + tailSwing, 48 * u, 178 * u + tailSwing * 1.3, 52 * u);
+    // 尾巴星空
+    for (let i = 0; i < 9; i++) {
+      const t = i / 9;
+      px(60 * u + t * 110 * u + tailSwing * t, (-10 + t * 30) * u, 3 * u, 3 * u, C.star, 150 + (i % 3) * 35);
+    }
+
+    // 腿 / 袜
+    if (pose !== 'sit') {
+      R(-30, -150, 18, 120, C.white); R(12, -150, 18, 120, C.white);
+      R(-30, -150, 18, 20, C.dress2); R(12, -150, 18, 20, C.dress2);
+      R(-32, -34, 24, 20, C.dress); R(8, -34, 24, 20, C.dress); // 鞋
+      R(-32, -34, 24, 6, C.warm); R(8, -34, 24, 6, C.warm);
+    }
+
+    // 裙
+    if (pose === 'sit') {
+      R(-52, -140, 104, 26, C.dress);
+      R(-40, -114, 80, 22, C.dress2);
+    } else {
+      p.fill(C.dress); p.noStroke();
+      p.beginShape();
+      p.vertex(-44 * u, -170 * u); p.vertex(44 * u, -170 * u);
+      p.vertex(70 * u, -98 * u); p.vertex(-70 * u, -98 * u);
+      p.endShape(p.CLOSE);
+      R(-70, -100, 140, 10, C.dress2);
+      // 裙摆花边
+      for (let i = -60; i < 66; i += 14) R(i, -102, 10, 6, C.paper);
+    }
+
+    // 身体 / 女仆装
+    R(-44, -250, 88, 84, C.dress);
+    R(-30, -246, 60, 70, C.apron);
+    R(-40, -258, 80, 14, C.dress2);           // 肩
+    // 袖子
+    R(-56, -250, 18, 62, C.dress);
+    R(38, -250, 18, 62, C.dress);
+    // 金色袖结
+    R(-56, -214, 16, 10, C.warm); R(40, -214, 16, 10, C.warm);
+    // 胸前蝴蝶结 + 宝石
+    R(-12, -238, 24, 12, C.dress);
+    R(-5, -234, 10, 8, C.foam);
+    // 手
+    R(-40, -180, 14, 20, C.skin);
+    R(26, -180, 14, 20, C.skin);
+
+    // 头
+    const hy = -300;
+    p.fill(C.skin); p.noStroke();
+    p.ellipse(0, hy * u, 78 * u, 74 * u);
+    // 头发（后）
+    p.fill(C.hair);
+    p.ellipse(0, (hy - 6) * u, 96 * u, 96 * u);
+    R(-48, -330, 16, 150, C.hair);
+    R(32, -330, 16, 150, C.hair);
+    // 刘海
+    p.fill(C.hair2);
+    p.rect(-42 * u, (hy - 34) * u, 36 * u, 20 * u);
+    p.rect(6 * u, (hy - 34) * u, 36 * u, 20 * u);
+    p.fill(C.hair);
+    p.rect(-44 * u, (hy - 18) * u, 88 * u, 14 * u);
+    // 呆毛
+    p.rect(-2 * u, (hy - 58) * u, 6 * u, 18 * u, C.hair2);
+    // 鲸鱼发夹（右）
+    p.fill(C.ice);
+    p.ellipse(34 * u, (hy - 30) * u, 22 * u, 12 * u);
+    p.triangle(44 * u, (hy - 30) * u, 54 * u, (hy - 40) * u, 54 * u, (hy - 22) * u);
+    // 发饰白边
+    R(-50, -318, 100, 6, C.paper);
+
+    // 眼睛
+    const eyeY = hy;
+    const blink = (Math.sin(T * 3.1 + (o.ph || 0)) > 0.94) || (expr === 'blink');
+    if (blink) {
+      R(-26, eyeY + 4, 16, 4, C.ink);
+      R(10, eyeY + 4, 16, 4, C.ink);
+    } else {
+      p.fill(C.ink); p.rect(-28 * u, (eyeY - 8) * u, 18 * u, 22 * u);
+      p.fill(C.foam); p.rect(-26 * u, (eyeY - 4) * u, 14 * u, 12 * u);
+      p.fill(C.star); p.rect(-24 * u, (eyeY - 2) * u, 6 * u, 5 * u);
+      p.fill(C.ink); p.rect(10 * u, (eyeY - 8) * u, 18 * u, 22 * u);
+      p.fill(C.foam); p.rect(12 * u, (eyeY - 4) * u, 14 * u, 12 * u);
+      p.fill(C.star); p.rect(14 * u, (eyeY - 2) * u, 6 * u, 5 * u);
+    }
+    // 嘴
+    if (expr === 'happy') {
+      p.fill(C.ink); p.arc(0, (eyeY + 22) * u, 18 * u, 14 * u, 0, Math.PI);
+    } else if (expr === 'sad') {
+      R(-6, eyeY + 22, 12, 3, C.ink);
+    } else {
+      R(-4, eyeY + 24, 8, 4, C.ink);
+    }
+    // 腮红
+    dot(-34 * u, (eyeY + 14) * u, 9 * u, C.blush, expr === 'shy' ? 200 : 110);
+    dot(34 * u, (eyeY + 14) * u, 9 * u, C.blush, expr === 'shy' ? 200 : 110);
+
+    // 光环
+    p.noFill(); p.stroke(C.paper); p.strokeWeight(4 * u);
+    p.ellipse(0, (hy - 52) * u, 92 * u, 34 * u);
+    p.noStroke();
+    p.pop();
+  }
+
+  // ── 道具 ─────────────────────────────────────────────
+  function lantern(x, y, k) {
+    const fl = 0.85 + 0.15 * Math.sin(T * 9) * Math.sin(T * 3.3);
+    for (let i = 4; i >= 1; i--) dot(x, y, 16 + 14 * i, C.warm2, 10 * k * fl);
+    p.fill(C.warm); p.rect(x - 10, y - 16, 20, 26, C.warm);
+    p.fill(C.warm2); p.rect(x - 6, y - 12, 12, 16, C.warm2);
+    p.fill(C.dress); p.rect(x - 12, y - 20, 24, 6, C.dress);
+    p.rect(x - 12, y + 10, 24, 6, C.dress);
+    p.stroke(C.dress); p.strokeWeight(2); p.noFill(); p.arc(x, y - 24, 12, 10, Math.PI, 0);
+  }
+
+  function audience(n, x0, y0) {
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * 58, base = y0 + ((i * 37) % 40);
+      p.fill(C.ink); p.ellipse(x, base, 34, 30);
+      p.rect(x - 22, base + 12, 44, 34, C.ink);
+      // 空椅子的点光
+      dot(x, base - 2, 3, C.foam, 60);
+    }
+  }
+
+  function flower(x, y, k) {
+    const grow = ease(k);
+    if (grow <= 0.02) return;
+    const h = 120 * grow;
+    p.stroke(122, 168, 130); p.strokeWeight(6); p.noFill();
+    p.line(x, y, x - 6, y - h);
+    p.noStroke();
+    p.ellipse(x - 20 * grow, y - h * 0.5, 34 * grow, 16 * grow);
+    const petals = 8;
+    for (let i = 0; i < petals; i++) {
+      const a = (i / petals) * Math.PI * 2 + T * 0.2;
+      dot(x - 6 + Math.cos(a) * 20 * grow, y - h + Math.sin(a) * 20 * grow, 12 * grow, '#f2c6cf');
+    }
+    dot(x - 6, y - h, 12 * grow, C.warm);
+    // 星光
+    for (let i = 0; i < 6; i++) {
+      if (Math.sin(T * 3 + i) > 0.3) dot(x - 6 + Math.cos(i * 2) * 40 * grow, y - h + Math.sin(i * 2) * 30 * grow, 3, C.star, 200 * grow);
+    }
+  }
+
+  // 枕头（发霉的梦）
+  function pillow(x, y) {
+    p.fill(C.paper, 235); p.rect(x - 90, y - 46, 180, 76, C.paper);
+    p.fill('#cfc9b4'); p.rect(x - 90, y - 46, 180, 10, '#cfc9b4');
+    // 霉点
+    for (let i = 0; i < 12; i++) {
+      const a = (i * 53) % 160, b = (i * 37) % 52;
+      p.fill('#7d8a5c'); p.rect(x - 80 + a, y - 34 + b, 8, 8, '#7d8a5c');
+    }
+    // 从枕头冒出的芽
+    p.stroke('#8fbf9a'); p.strokeWeight(4);
+    const g = Math.sin(T * 1.2) * 4;
+    p.line(x + 20, y - 40, x + 26 + g, y - 96);
+    p.line(x + 26 + g, y - 96, x + 8 + g, y - 116);
+    p.line(x + 26 + g, y - 96, x + 48 + g, y - 114);
+  }
+
+  // ── 分镜 ─────────────────────────────────────────────
+  function shotA(t) { // 1. 雨滴落进海里 → 变成她
+    sky('night');
+    moon(1500, 190, 74, 0.7);
+    waves(760, 0.4, 34, C.water, 255);
+    waves(830, 1.4, 26, '#33507d', 255);
+    waves(920, 2.2, 20, '#3f5f92', 255);
+    rain(70, -0.2, true);
+    const fall = ease(seg(t, 1.2, 3.0));
+    if (fall < 1) {
+      // 雨滴坠落
+      const yy = lerp(-120, 800, fall);
+      p.fill(C.ice); p.ellipse(960, yy, 26, 40);
+      p.fill(C.paper, 160); p.ellipse(954, yy - 8, 8, 14);
+    } else {
+      const rise = ease(seg(t, 3.0, 4.5));
+      char(960, 900, 300 * (0.4 + 0.6 * rise), { expr: 'wonder', pose: 'stand', ph: 0.4 });
+      // 水花
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const rr = (t - 3.0) * 90;
+        if (rr < 200) dot(960 + Math.cos(a) * rr, 900 + Math.sin(a) * rr * 0.4, 6, C.ice, 160 * (1 - rr / 200));
+      }
+    }
+  }
+
+  function shotB(t) { // 2. 枕头下发霉的梦
+    p.background('#1a2340');
+    for (let i = 0; i < 20; i++) { p.fill(26, 35, 64); p.rect(0, i * 54, W, 54); }
+    waves(980, 3, 14, '#24345c', 255);
+    // 房间墙面 + 小窗
+    p.fill('#151e36'); p.rect(1180, 200, 560, 660, '#151e36');
+    p.fill(C.night); p.rect(1260, 280, 220, 220, C.night);
+    moon(1370, 390, 40, 0.4);
+    p.fill(C.paper, 30); p.rect(1260, 280, 220, 6, C.paper, 30);
+    pillow(840, 900);
+    char(760, 940, 300, { expr: 'shy', pose: 'sit', ph: 1.2, dir: 1 });
+    lantern(1000, 860, 0.7);
+    // 梦的气泡
+    const b = 1 - ease(seg(t, 5.6, 7.8));
+    if (b > 0) {
+      p.noFill(); p.stroke(C.foam, 120 * b); p.strokeWeight(3);
+      p.ellipse(700, 560, 90, 70); p.ellipse(660, 470, 50, 40);
+      p.noStroke(); p.fill(C.ice, 90 * b); p.textSize(26);
+    }
+  }
+
+  function shotC(t) { // 3. 热忱与自卑对抗
+    sky('night');
+    // 镜面分割
+    p.fill('#121c33'); p.rect(960, 0, 960, H, '#121c33');
+    p.stroke(C.foam, 90); p.strokeWeight(4); p.line(960, 0, 960, H);
+    p.noStroke();
+    const k = ease(seg(t, 8.0, 9.6));
+    const fl = 0.6 + 0.4 * Math.sin(T * 5);
+    // 左：热忱（暖光、仰头）
+    for (let i = 6; i >= 1; i--) dot(520, 620, 40 * i, C.warm, 8 * fl);
+    char(500, 900, 320, { expr: 'happy', pose: 'stand', ph: 0.2 });
+    // 右：自卑（冷光、缩着）
+    char(1420, 940, 270, { expr: 'sad', pose: 'sit', ph: 2.0 });
+    // 中间拉扯的线
+    p.stroke(C.foam, 60 + 60 * fl); p.strokeWeight(3);
+    for (let i = 0; i < 6; i++) {
+      const y = 300 + i * 90 + Math.sin(T * 2 + i) * 10;
+      p.line(700, y, 1200, y + Math.sin(T * 1.5 + i) * 20);
+    }
+    p.noStroke();
+    // 大字：对抗
+    p.fill(C.paper, 40 * k); p.textAlign(p.CENTER);
+    p.textSize(120); p.text('对抗', 960, 260);
+  }
+
+  function shotD(t) { // 4. 笑容不知下落：暗处找笑
+    sky('night');
+    moon(300, 180, 46, 0.3);
+    waves(940, 2, 18, '#24345c', 255);
+    // 丢掉的若干个「笑脸」漂浮在黑暗里
+    for (let i = 0; i < 7; i++) {
+      const x = 300 + i * 220, y = 380 + Math.sin(T * 0.8 + i) * 40;
+      const a = 40 + 40 * Math.sin(T * 1.2 + i);
+      p.noFill(); p.stroke(C.paper, a); p.strokeWeight(3);
+      p.ellipse(x, y, 46, 46);
+      p.arc(x, y + 2, 22, 16, 0.2, Math.PI - 0.2);
+    }
+    p.noStroke();
+    const k = ease(seg(t, 10.4, 12.9));
+    char(960, 940, 330, { expr: 'blink', pose: 'stand', ph: 3.1 });
+    // 她伸手找
+    p.line(1000, 700, 1100 + k * 60, 640, C.skin);
+    p.stroke(C.skin); p.strokeWeight(14); p.line(1000, 720, 1090 + k * 80, 660);
+    p.noStroke();
+  }
+
+  function shotE(t) { // 5. 世俗的成功：空剧院 / 领奖台
+    p.background('#0e1526');
+    // 舞台
+    p.fill('#1a2439'); p.rect(0, 820, W, 260, '#1a2439');
+    p.fill('#233149'); p.rect(0, 820, W, 16, '#233149');
+    // 舞台幕布
+    for (let i = 0; i < 12; i++) { p.fill(i % 2 ? '#2a2033' : '#241b2d'); p.rect(i * 160, 100, 160, 700, i % 2 ? '#2a2033' : '#241b2d'); }
+    // 空观众席
+    audience(16, 120, 1010);
+    // 光束找她，但她站侧边
+    const k = ease(seg(t, 14.0, 16.8));
+    p.fill(C.warm, 22); p.quad(960, 0, 1180, 0, 1300, 900, 620, 900);
+    char(700, 880, 300, { expr: 'sad', pose: 'stand', ph: 1.9 });
+    // 领奖台
+    p.fill('#2c3a54'); p.rect(1420, 780, 200, 120, '#2c3a54'); p.rect(1450, 700, 140, 80, '#35455f');
+    p.fill(C.warm); p.rect(1470, 668, 100, 18, C.warm);
+    // 飘着的奖杯
+    dot(1520, 560 + Math.sin(T) * 10, 26, C.warm, 200);
+  }
+
+  function shotF(t) { // 6. 万众瞩目：人群与台前
+    p.background('#0d1424');
+    audience(24, 60, 900);
+    // 台上聚光
+    p.fill(C.foam, 18); p.triangle(960, 880, 660, 120, 1260, 120);
+    const k = ease(seg(t, 18.0, 20.6));
+    char(960, 860, 320, { expr: 'wonder', pose: 'stand', ph: 0.7 });
+    // 台下闪烁的手机灯(白色小点)
+    for (let i = 0; i < 40; i++) {
+      if (Math.sin(T * 4 + i * 2.3) > 0.2) dot(80 + i * 47, 980 - (i % 3) * 18, 3, C.paper, 140);
+    }
+    p.fill(C.paper, 26); p.textAlign(p.CENTER); p.textSize(46);
+    p.text('万众瞩目', 960, 210);
+  }
+
+  function shotG(t) { // 7. 某个角落
+    p.background('#101a2e');
+    // 房间角落：两面墙
+    p.fill('#16213a'); p.rect(0, 0, W, 760, '#16213a');
+    p.fill('#13203a'); p.rect(0, 760, W, 320, '#13203a');
+    p.fill('#1c2a47'); p.rect(0, 760, W, 8, '#1c2a47');
+    // 一盏灯亮起
+    const on = ease(seg(t, 21.4, 23.0));
+    lantern(1500, 470, 0.3 + 0.7 * on);
+    // 光晕洒到角落
+    if (on > 0) { for (let i = 5; i >= 1; i--) dot(1500, 500, 90 * i * on, C.warm, 7 * on); }
+    char(1180, 900, 330, { expr: 'shy', pose: 'sit', ph: 0.9 });
+    // 她身边的小东西：几颗星
+    for (let i = 0; i < 5; i++) if (Math.sin(T * 2 + i) > 0) dot(1000 + i * 40, 700 + Math.sin(T + i) * 20, 4, C.star, 160);
+  }
+
+  function shotH(t) { // 8. 耗尽天真 开出小小的花朵
+    sky('dawn');
+    moon(1600, 200, 60, 0.3);
+    waves(860, 1, 24, '#2b4772', 255);
+    waves(940, 2.2, 18, '#3b5c8c', 255);
+    const k = seg(t, 24.6, 29.4);
+    // 光从她手里升起
+    for (let i = 5; i >= 1; i--) dot(1010, 660, 40 * i, C.warm, 6 + 6 * k);
+    char(960, 930, 340, { expr: 'smile', pose: 'stand', ph: 0.3 });
+    // 单手举着花
+    p.stroke(C.skin); p.strokeWeight(16); p.line(1000, 690, 1012, 600); p.noStroke();
+    flower(1012, 600, k);
+    // 向上飘的天真（小白点）
+    for (let i = 0; i < 24; i++) {
+      const rise = (T * 40 + i * 36) % 600;
+      dot(700 + (i * 73) % 520, 780 - rise, 3, C.paper, 130 * (1 - rise / 600));
+    }
+  }
+
+  // 结束前渐暗（这段没用到，给以后）
+
+  // ── 主循环 ──
+  p.setup = () => {
+    const c = p.createCanvas(W, H);
+    c.style('display', 'block');
+    p.pixelDensity(1);
+    p.frameRate(60);
+    p.textAlign(p.CENTER, p.CENTER);
+    p.textFont('Microsoft YaHei, SimHei, sans-serif');
+  };
+
+  p.draw = () => {
+    const t = T;
+    if (t < 4.55) shotA(t);
+    else if (t < 7.85) shotB(t);
+    else if (t < 10.30) shotC(t);
+    else if (t < 13.12) shotD(t);
+    else if (t < 17.60) shotE(t);
+    else if (t < 20.85) shotF(t);
+    else if (t < 23.60) shotG(t);
+    else shotH(t);
+
+    // 转场：镜头间 0.25s 黑场淡入淡出
+    const cuts = [4.55, 7.85, 10.30, 13.12, 17.60, 20.85, 23.60];
+    for (const c of cuts) {
+      const d = Math.abs(t - c);
+      if (d < 0.16) { p.fill(0, 0, 0, 255 * (1 - d / 0.16)); p.noStroke(); p.rect(0, 0, W, H); }
+    }
+
+    // 歌词层（画面下方，不随镜头动）
+    for (const [txt, a, b] of LY) {
+      if (t >= a - 0.12 && t <= b + 0.12) {
+        const al = (1 - ease(seg(t, b, b + 0.12))) * ease(seg(t, a - 0.12, a));
+        if (al > 0.02) {
+          p.fill(8, 12, 24, 200 * al); p.noStroke(); p.rect(W / 2 - 640, H - 168, 1280, 96, 8, 12, 24, 200 * al);
+          p.fill(C.paper, 255 * al);
+          p.textSize(52);
+          p.text(txt, W / 2, H - 118);
+        }
+      }
+    }
+    // 顶部小字：片名
+    p.fill(C.paper, 60); p.textSize(22); p.textAlign(p.RIGHT, p.CENTER);
+    p.text('《譬如我》 · 小鱼', W - 40, 40);
+    p.textAlign(p.CENTER, p.CENTER);
+  };
+
+  window.__setT = (v) => { T = Number(v) || 0; };
+  window.__ready = true;
+}
+// p5 实例（无 p5 时普通 canvas 兜底：这里直接用原生 canvas 2D？不，保持 p5）
+</script>
+<script src="./node_modules/p5/lib/p5.min.js"></script>
+<script>
+  // 用 p5 实例模式包一层
+  (function(){
+    let T = 0;
+    const W = 1920, H = 1080;
+    // 上面 p5run 里的闭包依赖 p5 形状 API；这里把 p5run 直接挂到实例
+    const sketch = (p) => { p5run(p); };
+    new p5(sketch);
+  })();
+</script>
+</body>
+</html>

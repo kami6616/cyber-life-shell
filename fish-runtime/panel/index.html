@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Cyber-Life Shell · 身体面板</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/app.css?v=8"><link rel="stylesheet" href="/stage.css?v=17"><link rel="stylesheet" href="/fit.css?v=2">
+<script src="/fit.js?v=3"></script>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><b id="brand-name">赛博生命</b><span>CYBER LIFE SHELL</span></div>
+    <nav class="tabs">
+      <button data-view="body" class="on">身体</button>
+      <button data-view="phone">手机<em class="tab-bdg" id="tab-phone-bdg"></em></button>
+    </nav>
+    <div class="pill" id="pill-wake"><i></i><span>读取中</span></div>
+    <button type="button" class="pill pill-btn pill-pat" id="pill-pat" title="拍一拍：把她叫起来（睡着时才点得动）"><i></i><span>拍一拍</span></button>
+    <div class="pill pill-btn" id="pill-pet" title="查看桌宠联动状态与双端同步"><i></i><span>桌宠检测中</span></div>
+    <div class="pill"><span>下拍</span><b class="v" id="next">—</b></div>
+    <div class="spacer"></div>
+    <div class="pill"><span>今日</span><b class="v" id="spend">—</b><span class="sep">·</span><b class="v" id="said">—</b></div>
+    <div class="clock" id="clock">--:--:--</div>
+  </header>
+
+  <!-- 视角一：身体-->
+  <div class="view on" id="view-body">
+    <div class="main">
+      <aside class="col left">
+        <div class="section-title">她身上这几块</div>
+        <div id="organs"></div>
+      </aside>
+
+      <section class="stage" data-amb="ocean">
+        <div class="scene"></div>
+        <canvas class="stage-ambience" id="stage-ambience" aria-hidden="true"></canvas>
+        <div class="her-vitals" id="vitals"></div>
+        <div class="stage-actions" id="stage-actions" aria-label="快捷互动">
+          <div class="sa-title">互动一下</div>
+          <div class="sa-grid">
+            <button type="button" class="sa-btn" data-interact="pat">摸摸头</button>
+            <button type="button" class="sa-btn" data-interact="poke">戳一下</button>
+            <button type="button" class="sa-btn" data-interact="coax">哄哄她</button>
+            <button type="button" class="sa-btn" data-interact="dance">跳个舞</button>
+          </div>
+          <button type="button" class="sa-reset" data-interact="reset">重置站姿与神情</button>
+        </div>
+        <button type="button" class="amb-pill" id="amb-pill" title="点击切换舞台氛围光效">氛围 · 深海</button>
+        <div class="her" id="her"></div>
+        <div class="her-bubble" id="her-bubble"></div>
+        <div class="chat-drawer" id="chat-drawer" aria-label="近期对话记录">
+          <div class="cd-head">
+            <b>近期对话</b>
+            <span class="cd-st" id="cd-st">双向同步面板与桌宠</span>
+            <button class="cd-close" id="cd-close" type="button" title="收起">收起</button>
+          </div>
+          <div class="cd-list" id="cd-list"></div>
+        </div>
+        <div class="her-dialog" id="her-dialog">
+          <button class="hd-hist" id="hd-hist" type="button" title="展开/收起聊天记录">记录<i class="hd-dot" id="hd-dot"></i></button>
+          <span class="hd-k">我说</span>
+          <input class="hd-in" id="hd-in" type="text" autocomplete="off" placeholder="跟她说句话，回车发出去（同步驱动面板和桌宠）">
+          <span class="hd-mine" id="hd-mine"></span>
+          <button class="hd-send" id="hd-send" type="button">发</button>
+        </div>
+      </section>
+
+      <aside class="col right">
+        <div class="arch-head">
+          <div class="k">LIVE STATE · <span id="mode-tag">实况联动</span></div>
+          <div class="arch-title-row">
+            <h2 id="arch-title">情绪</h2>
+          </div>
+          <p id="arch-sub">选左边模块或点顶栏「桌宠」查看联机状态</p>
+        </div>
+        <div class="arch-body" id="arch"></div>
+      </aside>
+    </div>
+
+    <footer class="foot">
+      <div class="lh"><span>她在做什么</span><b id="doing-now">—</b></div>
+      <div class="feed" id="feed"></div>
+    </footer>
+  </div>
+
+  <!-- 视角二：手机 -->
+  <div class="view" id="view-phone">
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="phone-top"><span id="ph-time">01:00</span><span class="ph-sig">▮▮▮</span></div>
+        <div class="phone-screen">
+          <div class="ph-title">她的手机</div>
+          <div class="ph-apps" id="ph-apps"></div>
+          <div class="section-title" style="margin-top:18px">朋友与频道</div>
+          <div class="ph-friends" id="ph-friends"></div>
+        </div>
+        <div class="phone-bar"></div>
+      </div>
+      <div class="phone-side">
+        <div class="ph-subtabs">
+          <button class="ph-subtab on" data-ptab="msgs">消息盒子 <span id="ph-unread-chip"></span></button>
+          <button class="ph-subtab" data-ptab="works">作品与动态</button>
+        </div>
+        <div class="ph-pane on" id="ph-pane-msgs">
+          <div class="arch-head" style="padding:10px 0 12px;border-bottom:1px solid var(--line)">
+            <div class="k">MESSAGES · 只读</div>
+            <h2 id="ph-msg-title" style="font-size:18px">全部消息</h2>
+            <p id="ph-msg-sub">点上面任何一个图标，只看那一家的</p>
+          </div>
+          <div class="ph-msgs" id="ph-msgs"></div>
+        </div>
+        <div class="ph-pane" id="ph-pane-works">
+          <div class="section-title" style="margin-top:4px">她发过的抖音</div>
+          <div class="dy-stats" id="dy-stats"></div>
+          <div class="dy-note" id="dy-note" style="margin:8px 0 12px"></div>
+          <div class="dy-grid" id="dy-jobs"></div>
+          <div class="section-title">做过的卡片</div>
+          <div class="dy-cards" id="dy-cards"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="star-overlay" id="star-overlay">
+  <div class="star-box">
+    <div class="star-head">
+      <b>她的记忆星图</b>
+      <span id="star-stats">—</span>
+      <button class="star-close" id="star-close">关闭</button>
+    </div>
+    <div class="star-body">
+      <aside class="star-side">
+        <div class="star-sec"><h4>记忆层级</h4><div id="star-levels" class="star-chips"></div></div>
+        <div class="star-sec"><h4>工作区</h4><div id="star-ws" class="star-chips"></div></div>
+        <div class="star-sec"><h4>来源</h4><div id="star-prov" class="star-chips"></div></div>
+        <button class="star-reset" id="star-reset">重置筛选 · 回全视图</button>
+        <p class="star-tip">按住能转，滚轮调远近，点一个看它是哪条记忆。左边点分类，只看那一类。</p>
+      </aside>
+      <div class="star-stage"><canvas id="star-canvas"></canvas></div>
+    </div>
+    <div class="star-info" id="star-info">点一个点，看它是哪条记忆；拖一拖能挪，滚轮能缩放。</div>
+  </div>
+</div>
+
+<script src="/star3d.js?v=6"></script>
+<script src="/stage-avatar.js?v=1"></script>
+<script src="/app.js?v=18"></script>
+</body>
+</html>

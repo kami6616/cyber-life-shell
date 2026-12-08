@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#172644}canvas{display:block}</style>
+<script src="./node_modules/p5/lib/p5.min.js"></script>
+<script src="./sprite-data.js"></script>
+<script src="./sprite.js"></script>
+</head><body>
+<script>
+let T = 0;
+const W = 1920, H = 1080;
+let img = null;
+new p5((p) => {
+  p.preload = () => {
+    img = p.loadImage(window.SPRITE_DATA, () => { document.title = 'IMG ' + img.width + 'x' + img.height; }, () => { document.title = 'IMG FAIL'; });
+    window.__SPRITE_IMG = img;
+  };
+  p.setup = () => { p.createCanvas(W, H); p.pixelDensity(1); document.title = 'SETUP ' + (img ? img.width : 'null'); };
+  p.draw = () => {
+    p.background('#172644');
+    if (img) {
+      p.imageMode(p.CENTER);
+      p.image(img, 800, 560, 400, 400 * img.height / img.width);
+      p.fill(240); p.textSize(22); p.textAlign(p.LEFT, p.TOP);
+      p.text('img ' + img.width + 'x' + img.height, 40, 40);
+    } else {
+      p.fill(255, 60, 60); p.rect(100, 100, 300, 200);
+    }
+  };
+  window.__setT = (v) => { T = Number(v) || 0; };
+  window.__ready = true;
+}, document.body);
+</script></body></html>

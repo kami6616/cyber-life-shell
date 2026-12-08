@@ -1,0 +1,537 @@
+.her { position: absolute; inset: 0 0 18px 0; width: auto; height: auto; margin: 0; transform: none; aspect-ratio: auto; z-index: 2; pointer-events: none; }
+
+/* 舞台上的四块浮层：
+   - #vitals：左上角，心情/大脑/底气（原来在底部，主人要求挪到模型框架顶部靠左）
+   - #her-bubble：她头顶的气泡（仿桌宠那个）
+   - #her-dialog：底部对话框
+   - #model-bar.hcon：右上角的 mini 控制台（仿桌宠设置面板）
+   只追加这一块，不动 body.css / app.css 里已有的样式。 */
+
+/* ---------- 跟主人 12-05 的反馈：去掉模型周围那圈黑框、两侧栏别被压暗 ---------- */
+/* 原来 .scene 是一张模糊的夜景照片 + 72% 处收到 #070b14 的径向暗角，
+   模型窄的时候两边就成了一条黑框。改成页底色 + 一点柔光，不再吃画面。 */
+.stage .scene {
+  background: radial-gradient(ellipse 62% 46% at 50% 40%, rgba(46, 78, 122, .30), rgba(10, 16, 28, .10) 58%, transparent 76%);
+  filter: none;
+  opacity: 1;
+  transform: none;
+}
+.stage .scene::after { display: none; }
+
+/* 左右两栏给实底，别让后面的光晕透上来把字糊掉 */
+#view-body .main > *:first-child,
+#view-body .main > *:last-child { background: #070b14; }
+
+/* 模型画布不再自己压一层黑 */
+.her-l2d canvas { background: transparent !important; }
+.her-vitals {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 176px;
+  pointer-events: none;
+}
+
+.her-vitals .bub { min-width: 0; width: 100%; }
+
+/* ---------- 头顶气泡 ---------- */
+.her-bubble {
+  position: absolute;
+  left: 50%;
+  top: 9%;
+  transform: translate(-50%, -6px) scale(.96);
+  z-index: 7;
+  max-width: 62%;
+  padding: 10px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(140, 205, 255, .35);
+  background: linear-gradient(180deg, rgba(18, 34, 54, .96), rgba(10, 20, 34, .96));
+  color: #e8f4ff;
+  font: 14px/1.55 "Microsoft YaHei", system-ui, sans-serif;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s ease, transform .22s ease;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .45);
+}
+
+.her-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  transform: rotate(45deg);
+  background: rgba(10, 20, 34, .96);
+  border-right: 1px solid rgba(140, 205, 255, .35);
+  border-bottom: 1px solid rgba(140, 205, 255, .35);
+}
+
+.her-bubble.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+/* ---------- 底部对话框 ---------- */
+.her-dialog {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(120, 170, 220, .22);
+  background: linear-gradient(180deg, rgba(10, 18, 30, .9), rgba(7, 12, 22, .94));
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .4);
+  opacity: .92;
+}
+
+.her-dialog .hd-k {
+  flex: none;
+  font-size: 11px;
+  letter-spacing: .22em;
+  color: #6f8daa;
+}
+
+.her-dialog .hd-text {
+  font: 14px/1.6 "Microsoft YaHei", system-ui, sans-serif;
+  color: #d6e8f8;
+  min-height: 1.6em;
+}
+
+/* 我能打字跟她说话：输入框在底部，她说的话走头顶气泡 */
+.her-dialog { align-items: center; }
+.her-dialog .hd-in {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: 14px/1.6 "Microsoft YaHei", system-ui, sans-serif;
+  color: #e6f2ff;
+  padding: 2px 0;
+}
+.her-dialog .hd-in::placeholder { color: #56728c; }
+.her-dialog .hd-mine {
+  flex: none;
+  max-width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #6f8daa;
+}
+.her-dialog .hd-send {
+  flex: none;
+  cursor: pointer;
+  padding: 5px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(120, 190, 255, .45);
+  background: linear-gradient(180deg, rgba(40, 90, 140, .8), rgba(24, 52, 86, .9));
+  color: #dcefff;
+  font: 13px/1 "Microsoft YaHei", system-ui, sans-serif;
+}
+.her-dialog .hd-send:hover { border-color: rgba(150, 210, 255, .8); }
+.her-dialog.sending .hd-send { opacity: .45; pointer-events: none; }
+
+/* ---------- 右上角 mini 控制台 ---------- */
+#model-bar.hcon {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 8;
+  width: 258px;
+  max-height: 66%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid rgba(120, 170, 220, .26);
+  background: rgba(9, 16, 27, .88);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .5);
+  overflow: hidden;
+  font: 12px/1.3 "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.hc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(120, 170, 220, .14);
+}
+
+.hc-head b { flex: none; font-size: 12px; letter-spacing: .18em; color: #8fb6d8; font-weight: 500; }
+
+.hc-switch {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(120, 170, 220, .25);
+  background: rgba(20, 36, 56, .8);
+  color: #cfe3f6;
+  font: 11px/1 "Microsoft YaHei", system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.hc-switch i { font-style: normal; opacity: .8; }
+
+.hc-fold {
+  border: 0;
+  background: transparent;
+  color: #7d9cba;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.hc-tabs { display: flex; gap: 2px; padding: 6px 8px 4px; }
+
+.hc-tabs button {
+  flex: 1;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #86a3bf;
+  font: 11px/1 "Microsoft YaHei", system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.hc-tabs button.on { background: rgba(90, 170, 240, .2); color: #eaf4ff; }
+
+.hc-body { padding: 2px 8px 9px; overflow-y: auto; }
+.hc-pane { display: none; }
+.hc-pane.on { display: block; }
+
+.hc-lbl { margin: 7px 0 4px; font-size: 10px; letter-spacing: .16em; color: #6d8aa6; }
+.hc-lbl i { font-style: normal; color: #4d6a86; letter-spacing: 0; }
+
+.hc-row { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.hc-row button {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(120, 170, 220, .2);
+  background: rgba(16, 28, 44, .85);
+  color: #b9cee2;
+  font: 11px/1.35 "Microsoft YaHei", system-ui, sans-serif;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.hc-row button:hover { background: rgba(40, 74, 108, .9); color: #eaf4ff; border-color: rgba(140, 200, 255, .42); }
+.hc-row button.on { background: rgba(90, 170, 240, .26); border-color: rgba(150, 210, 255, .6); color: #f2f9ff; }
+.hc-row button.hc-reset { margin-top: 9px; width: 100%; padding: 6px 0; color: #9fb6cb; }
+
+.hc-tip { margin: 8px 0 2px; font-size: 10.5px; line-height: 1.55; color: #5b7791; }
+
+#model-bar.hcon.folded {
+  width: auto;
+  max-height: none;
+  border-radius: 999px;
+  border-color: rgba(120, 190, 245, .34);
+  background: rgba(11, 22, 38, .78);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .38);
+}
+#model-bar.hcon.folded .hc-head { border-bottom: 0; padding: 6px 12px; gap: 6px; }
+#model-bar.hcon.folded .hc-head b { letter-spacing: .12em; color: #b7d7f6; font-size: 12px; }
+#model-bar.hcon.folded .hc-tabs,
+#model-bar.hcon.folded .hc-body { display: none; }
+
+#model-bar.hcon.no-l2d .hc-tabs,
+#model-bar.hcon.no-l2d .hc-body { display: none; }
+
+/* ---------- 画布容器 ---------- */
+.her-l2d { position: absolute; inset: 0; pointer-events: auto; }
+.her-l2d canvas { display: block; width: 100% !important; height: 100% !important; }
+
+.l2d-on .her-inner { animation: none; }
+
+.l2d-err {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40%;
+  text-align: center;
+  color: #e08a8a;
+  font: 12px/1.6 "Microsoft YaHei", system-ui, sans-serif;
+  padding: 0 16px;
+}
+
+/* ---------- 落点重排：全舞台 100% 画布铺满，彻底避免拖拽/动作/甩尾时被窄框切边 ---------- */
+.stage .her {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  width: auto;
+  height: auto;
+  transform: none;
+  aspect-ratio: auto;
+}
+.stage .her-bubble {
+  left: var(--bubble-left, 50%);
+  top: var(--bubble-top, 10%);   /* 由 live2d.js 按模型头顶实时算，底边落在此处 */
+  bottom: auto;
+  max-width: 56%;
+  transform: translate(-50%, calc(-100% - 6px)) scale(.96);
+}
+.stage .her-bubble.on { transform: translate(-50%, -100%) scale(1); }
+/* 舞台底色彻底去掉：那圈径向渐变在模型变窄时会露出方框边 */
+.stage .scene { background: none !important; }
+.stage .scene::after { display: none !important; }
+
+/* ---------- 实时对话记录抽屉 & 底部记录按钮 ---------- */
+.her-dialog .hd-hist {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(120, 175, 230, .28);
+  background: rgba(18, 32, 52, .85);
+  color: #9ec0e0;
+  font: 12px/1 "Microsoft YaHei", system-ui, sans-serif;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.her-dialog .hd-hist:hover,
+.her-dialog .hd-hist.on {
+  border-color: rgba(120, 200, 255, .62);
+  background: rgba(34, 68, 108, .85);
+  color: #ebf6ff;
+}
+.her-dialog .hd-dot {
+  display: none;
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff6b8b;
+  box-shadow: 0 0 8px #ff6b8b;
+}
+.her-dialog .hd-dot.on { display: block; }
+
+.chat-drawer {
+  position: absolute;
+  left: 12px;
+  bottom: 66px;
+  z-index: 9;
+  width: min(460px, calc(100% - 280px));
+  max-height: 360px;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid rgba(120, 185, 245, .32);
+  background: linear-gradient(180deg, rgba(10, 20, 34, .94), rgba(7, 13, 24, .97));
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .58);
+  opacity: 0;
+  transform: translateY(10px) scale(.98);
+  pointer-events: none;
+  transition: opacity .2s ease, transform .2s ease;
+}
+.chat-drawer.on {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.cd-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  border-bottom: 1px solid rgba(120, 170, 220, .16);
+}
+.cd-head b { font-size: 12.5px; color: #d8ecff; letter-spacing: .08em; }
+.cd-st { font-size: 11px; color: #6e8eae; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-close {
+  margin-left: auto;
+  flex: none;
+  border: 0;
+  background: rgba(24, 44, 70, .75);
+  color: #9ec0e0;
+  border-radius: 7px;
+  padding: 3px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.cd-close:hover { color: #eef7ff; background: rgba(40, 74, 114, .85); }
+.cd-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #243956 transparent;
+}
+.cd-empty { text-align: center; color: #5f7a96; font-size: 12px; padding: 24px 8px; }
+.cd-row {
+  position: static;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  max-width: 82%;
+  min-width: 0;
+  gap: 3px;
+}
+.cd-row.cd-her { align-self: flex-start; align-items: flex-start; }
+.cd-row.cd-he { align-self: flex-end; align-items: flex-end; }
+.cd-row.cd-sys { align-self: center; align-items: center; max-width: 92%; }
+.cd-bub {
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font: 12.5px/1.55 "Microsoft YaHei", system-ui, sans-serif;
+  color: #e4f2ff;
+  background: rgba(22, 40, 64, .94);
+  border: 1px solid rgba(110, 170, 230, .26);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.cd-row.cd-he .cd-bub {
+  background: linear-gradient(160deg, rgba(36, 92, 148, .94), rgba(24, 62, 108, .94));
+  border-color: rgba(110, 195, 255, .44);
+}
+.cd-row.cd-sys .cd-bub {
+  background: transparent;
+  border: 1px dashed rgba(110, 150, 200, .26);
+  color: #7d96b2;
+  font-size: 11px;
+}
+.cd-row.thinking .cd-bub { opacity: .72; font-style: italic; }
+.cd-row time { font-size: 10px; color: #55708c; padding: 0 3px; }
+
+/* ---------- 舞台氛围光晕与星尘画布（全幅无框） ---------- */
+.stage-ambience {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  transform: translateZ(0);
+}
+.stage[data-amb="ocean"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 58% at 50% 42%, rgba(44, 108, 172, .20), rgba(14, 28, 52, .06) 56%, transparent 80%);
+}
+.stage[data-amb="aurora"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 62% 46% at 44% 32%, rgba(92, 128, 232, .22), transparent 68%),
+    radial-gradient(ellipse 56% 52% at 62% 62%, rgba(56, 198, 212, .16), transparent 72%);
+}
+.stage[data-amb="warm"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 64% 56% at 50% 44%, rgba(214, 152, 76, .16), rgba(48, 30, 18, .05) 56%, transparent 80%);
+}
+.stage[data-amb="clean"]::before { display: none; }
+
+/* ---------- 右上角氛围切换胶囊 ---------- */
+.amb-pill {
+  position: absolute;
+  right: 92px;
+  top: 14px;
+  z-index: 7;
+  appearance: none;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 185, 240, .28);
+  background: rgba(10, 20, 36, .74);
+  backdrop-filter: blur(12px);
+  color: #b7d7f6;
+  font: 11.5px/1.2 "Microsoft YaHei", system-ui, sans-serif;
+  letter-spacing: .04em;
+  transition: border-color .16s, color .16s, background .16s;
+}
+.amb-pill:hover {
+  border-color: rgba(130, 210, 255, .64);
+  color: #eef7ff;
+  background: rgba(18, 36, 62, .88);
+}
+
+/* ---------- 舞台左上角快捷互动面板（紧跟生命浮卡下方） ---------- */
+.stage-actions {
+  position: absolute;
+  left: 14px;
+  top: 230px;
+  z-index: 6;
+  width: 166px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: rgba(10, 20, 36, .66);
+  border: 1px solid rgba(110, 175, 235, .20);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(180, 230, 255, .07);
+}
+.sa-title {
+  font-size: 10px;
+  letter-spacing: .22em;
+  color: #7794b2;
+  margin-bottom: 7px;
+}
+.sa-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.sa-btn, .sa-reset {
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid rgba(115, 175, 230, .24);
+  background: rgba(16, 33, 56, .74);
+  color: #d3e9ff;
+  border-radius: 8px;
+  padding: 6px 6px;
+  font: 11.5px/1.1 "Microsoft YaHei", system-ui, sans-serif;
+  transition: background .15s, border-color .15s, transform .12s;
+}
+.sa-btn:hover, .sa-reset:hover {
+  background: rgba(30, 62, 100, .86);
+  border-color: rgba(125, 205, 255, .58);
+  color: #fff;
+}
+.sa-btn.pulse, .sa-reset.pulse { transform: scale(.94); border-color: #79d8ff; }
+.sa-reset {
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 6px;
+  font-size: 11px;
+  color: #93b3d2;
+  background: rgba(12, 24, 42, .62);
+}

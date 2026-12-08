@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#172644}canvas{display:block}</style>
+<script src="./node_modules/p5/lib/p5.min.js"></script>
+<script src="./sprite-data.js"></script>
+<script src="./sprite.js"></script>
+</head><body>
+<script>
+let T = 0;
+const W = 1920, H = 1080;
+new p5((p) => {
+  p.preload = () => { window.__SPRITE_IMG = p.loadImage(window.SPRITE_DATA); };
+  p.setup = () => { p.createCanvas(W, H); p.pixelDensity(1); };
+  p.draw = () => {
+    p.background('#172644');
+    drawSprite(p, T, 460, 940, 620, {});
+    drawSprite(p, T, 900, 940, 620, { alpha: 0.35 });
+    drawSprite(p, T, 1320, 940, 380, {});
+    p.fill(240); p.textSize(24); p.textAlign(p.CENTER);
+    p.text('sprite 620 / alpha .35 / 380', W / 2, 1040);
+  };
+  window.__setT = (v) => { T = Number(v) || 0; };
+  window.__ready = true;
+}, document.body);
+</script></body></html>

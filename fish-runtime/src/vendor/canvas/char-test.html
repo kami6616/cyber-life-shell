@@ -1,0 +1,29 @@
+﻿<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#172644}canvas{display:block}</style>
+<script src="./node_modules/p5/lib/p5.min.js"></script>
+<script src="./char.js"></script>
+</head><body>
+<script>
+let T = 0;
+const W = 1920, H = 1080;
+new p5((p) => {
+  p.setup = () => { const c = p.createCanvas(W, H); c.style('display','block'); p.pixelDensity(1); };
+  p.draw = () => {
+    p.background('#172644');
+    p.noStroke();
+    drawChar(p, T, 300, 1000, 560, { expr: 'smile' });
+    drawChar(p, T, 980, 1000, 560, { expr: 'happy' });
+    drawChar(p, T, 1660, 1000, 560, { expr: 'shy' });
+    ;
+    drawChar(p, T, 300, 520, 300, { expr: 'wonder' });
+    drawChar(p, T, 980, 1000, 560, { expr: 'blink' });
+    drawChar(p, T, 1040, 900, 420, { expr: 'smile', pose: 'sit' });
+    drawChar(p, T, 1440, 940, 420, { expr: 'shy', pose: 'lie' });
+    p.fill(240); p.textSize(28); p.textAlign(p.CENTER);
+    p.text('smile / happy / shy / sad / wonder / blink / sit / lie', 960, 1040);
+  };
+  window.__setT = (v) => { T = Number(v) || 0; };
+  window.__ready = true;
+}, document.body);
+</script></body></html>

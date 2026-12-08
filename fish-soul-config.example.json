@@ -1,0 +1,55 @@
+{
+  "agentName": "小鱼",
+  "callNames": ["小鱼"],
+  "masterName": "主人",
+  "masterQqUin": "",
+  "identity": {
+    "qq": { "uin": "", "name": "小鱼" },
+    "bili": { "uid": "", "name": "" },
+    "douyin": { "uid": "", "name": "" }
+  },
+  "pet": {
+    "enabled": false,
+    "apiJsonPath": "",
+    "url": "http://127.0.0.1:39555",
+    "token": ""
+  },
+  "qq": {
+    "enabled": false,
+    "wsUrl": "ws://127.0.0.1:3001",
+    "accessToken": "",
+    "allFriends": true,
+    "allGroups": false,
+    "groupAllowList": [],
+    "privateAllowList": [],
+    "callNames": ["小鱼"],
+    "mentionOnly": false,
+    "batchMs": 1200
+  },
+  "bili": {
+    "enabled": false,
+    "autoReply": false,
+    "masterUid": "",
+    "pollSeconds": 180
+  },
+  "douyin": {
+    "enabled": false,
+    "cdpPort": 9222,
+    "masterNick": ""
+  },
+  "budget": {
+    "enabled": true,
+    "dailyYuan": 15,
+    "inPerM": 1,
+    "outPerM": 2,
+    "hardMultiple": 1.5
+  },
+  "behavior": {
+    "moodAffects": true,
+    "heartbeat": {
+      "enabled": true,
+      "everyMinutes": 15,
+      "quietHours": [2, 7]
+    }
+  }
+}

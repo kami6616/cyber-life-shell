@@ -1,0 +1,36 @@
+/* ── 等比缩放（fit.css）─────────────────────────────────────────────
+   面板按 1440×900 的设计稿绘制，再用 transform:scale() 整体缩放进窗口。
+   窗口比设计稿小 → 一起等比变小（不再挤成一团）；比设计稿大 → 最多放大
+   到 1.25 倍，避免字大得离谱。缩放比由 fit.js 算出来写进 --fit。
+   这份文件必须排在 app.css / stage.css 之后加载。 */
+
+html,body{
+  height:100%!important;
+  width:100%!important;
+  max-width:100%!important;
+  max-height:100%!important;
+  overflow:hidden!important;
+}
+body{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  margin:0!important;
+}
+.app{
+  flex:none!important;
+  width:var(--fit-w,1440px)!important;
+  max-width:none!important;
+  height:var(--fit-h,900px)!important;
+  max-height:none!important;
+  min-height:0!important;
+  transform:scale(var(--fit,1));
+  transform-origin:center center;
+  will-change:transform;
+}
+
+/* 下面几处原来是拿视口（vh）量的：放进被缩放的设计稿里会被缩两次，
+   改成按设计稿的固定尺寸量。 */
+.figure-wrap{height:min(702px,95%)}
+.ph-msgs{max-height:396px}
+.dy-jobs{max-height:414px}
