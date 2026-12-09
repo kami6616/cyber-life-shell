@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 import fs from 'node:fs';
 import { dayKey } from './daykey.mjs';
 import path from 'node:path';
@@ -16,7 +18,7 @@ import { splitHuman } from './harvest.mjs';
 // 只算三组数字：她 / 他（真人原话库）/ 差多少 —— 差得明显的那几条，变成明天她自己看得见的一句话。
 
 export const SPEECH_FILE = path.join(HOME, 'fish-runtime', 'state', 'speech.json');
-const SOUL_DB = (__CYBER_HOME + '/fish-soul/soul.db');
+const SOUL_DB = `${__CYBER_HOME}/fish-soul/soul.db`;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -199,7 +201,7 @@ export function speechLines(now = Date.now()) {
 export function speechDue(now = Date.now()) {
   const rec = readSpeech();
   const d = new Date(now);
-  const today = d.toISOString().slice(0, 10);
+  const today = d.toLocaleDateString('sv-SE');
   const hm = d.getHours() * 60 + d.getMinutes();
   if (hm < 21 * 60 + 55) return false;
   return String(rec?.day ?? '') !== today;

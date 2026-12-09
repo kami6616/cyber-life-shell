@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-12-02：九件「打算干什么」的模块并成一本（主人说「继续做」）
 // 行为一个字没改：每块还是原来那段代码，只是挪进同一个文件、共用一份 import。
 import fs from 'node:fs';
@@ -220,7 +222,7 @@ const __things = (() => {
   // 这里合成一张，按「现在最值得动」排一次，去重，只给她看前几条。
   // 底层表一个都没删——只是她眼前只摆一份。
 
-  const STATE = (__CYBER_RT + '/state/state.json');
+  const STATE = `${__CYBER_RT}/state/state.json`;
   const MAX_SHOW = 6;
 
   const BASE = { project: 1.25, thread: 1.0, demand: 0.95, need: 0.85, problem: 0.7, todo: 0.6 };
@@ -1023,7 +1025,7 @@ const __decision = (() => {
    * 用法：跟插件同一张表（decision_log），谁记都一样，读的时候不分裂。
    */
 
-  const RT = __CYBER_RT;
+  const RT = `${__CYBER_RT}`;
   const DAY = 24 * 60 * 60 * 1000;
 
   const DECISION = {

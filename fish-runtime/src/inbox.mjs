@@ -1,12 +1,14 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-11-30 一条输入队列：QQ / 抖音 / B站 / 贴吧 / 定时器 / 她自己的暗示，全进这一个口子。
 // 优先级：他说的话最高（100），别人私信评论（70），活儿与提醒（50），心跳与定时（20），她自己的念头（10）。
 // 目的：不再「谁先到谁先答」，也不会因为一拍占着就吞掉消息。队列本身很薄，取的是「排队 + 优先级 + 一条一条来」。
 import fs from 'node:fs';
 import path from 'node:path';
 
-const HOME = process.env.FISH_HOME || __CYBER_HOME;
+const HOME = process.env.FISH_HOME || `${__CYBER_HOME}`;
 const DIR = path.join(HOME, 'fish-runtime', 'state');
 const FILE = path.join(DIR, 'inbox.json');
 const LIMITS = { max: 200, keepDone: 40 };
@@ -17,7 +19,12 @@ function read() {
   try { return JSON.parse(fs.readFileSync(FILE, 'utf8')) || { seq: 0, items: [], done: [] }; } catch { return { seq: 0, items: [], done: [] }; }
 }
 function write(q) {
-  try { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(q, null, 1), 'utf8'); } catch {}
+  try {
+    fs.mkdirSync(DIR, { recursive: true });
+    const tmp = `${FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(q, null, 1), 'utf8');
+    fs.renameSync(tmp, FILE);
+  } catch {}
 }
 
 /** 投一条进来。kind: qq|douyin|bili|tieba|beat|hint|system；prio 不给就按 kind 推。 */

@@ -1,29 +1,36 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 注意（工作台）：跨拍留住「我手头这条线」——在弄什么、动过什么、下一步。
 // 2026-12-02 主人的话：出不来就出不来呗，先不干了，以后再说，或者求助。
 // 所以这里不设硬上限，只做三件事：记着、能撂下、能开口要人帮忙。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const DIR = (__CYBER_RT + '/state');
+const DIR = `${__CYBER_RT}/state`;
 const F = path.join(DIR, 'attention.json');
 const MAX_NOTES = 30;
 const MAX_PARKED = 12;
 
 let C = null; // 常驻内存：进程活着，这就是她手上那一条线
+let C_MTIME = 0;
 
 function blank() {
   return { at: 0, focus: null, parked: [], stuck: null };
 }
 
 function load() {
-  if (C) return C;
+  let mt = 0;
+  try { mt = fs.statSync(F).mtimeMs || 0; } catch {}
+  if (C && mt === C_MTIME) return C;
   try {
     const raw = JSON.parse(fs.readFileSync(F, 'utf8'));
     C = { ...blank(), ...raw };
+    C_MTIME = mt;
   } catch {
     C = blank();
+    C_MTIME = 0;
   }
   if (!Array.isArray(C.parked)) C.parked = [];
   if (!Array.isArray(C.focus?.notes)) {
@@ -39,6 +46,7 @@ function save() {
     const tmp = F + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(C, null, 2), 'utf8');
     fs.renameSync(tmp, F);
+    try { C_MTIME = fs.statSync(F).mtimeMs || 0; } catch {}
   } catch {}
 }
 

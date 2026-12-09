@@ -1,8 +1,12 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 贴吧（2026-11-30）：从 dsh-tieba-dive 扒出来的，直接打贴吧的网页/APP 接口。
-// 登录态还是她原来那份 cookie（<USER_HOME> <CYBER_HOME> 那个 junction）。
+// 登录态还是她原来那份 cookie（${__CYBER_HOME}\.dsh\tieba-duty\cookie.txt，就是 ${__CYBER_HOME} 那个 junction）。
 import { logLine } from './config.mjs';
 
-const V = new URL('./vendor/tieba.js', import.meta.url).href;
+const V = 'file:///${__CYBER_RT}/src/vendor/tieba.js';
 let mod = null;
 async function T() {
   if (!mod) mod = await import(V);
@@ -21,7 +25,7 @@ function errText(e) {
 export async function tiebaCooldown() {
   try {
     const t = await T();
-    const C = await import(new URL('./vendor/cooldown.mjs', import.meta.url).href);
+    const C = await import('file:///${__CYBER_RT}/src/vendor/cooldown.mjs');
     const c = C.readCooldown();
     return { ok: true, active: !!c.active, minutes: c.active ? Math.ceil((c.until - Date.now()) / 60000) : 0, reason: c.reason || '', gapMs: t.getGap?.() ?? null };
   } catch (e) {
@@ -32,7 +36,7 @@ export async function tiebaCooldown() {
 /** 她/我手动解除熔断（真过完验证之后用） */
 export async function tiebaClearCooldown() {
   try {
-    const C = await import(new URL('./vendor/cooldown.mjs', import.meta.url).href);
+    const C = await import('file:///${__CYBER_RT}/src/vendor/cooldown.mjs');
     C.clearCooldown();
     return { ok: true };
   } catch (e) {
@@ -44,7 +48,7 @@ export async function tiebaState() {
   try {
     const t = await T();
     const w = await t.whoami();
-    const C = await import(new URL('./vendor/cooldown.mjs', import.meta.url).href);
+    const C = await import('file:///${__CYBER_RT}/src/vendor/cooldown.mjs');
     const c = C.readCooldown();
     return {
       ok: true,

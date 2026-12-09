@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { HOME } from './config.mjs';
 import { chat } from './llm.mjs';
+import { sessionKeyOf, cleanCqText } from './msgbus.mjs';
 
 const DIR = join(HOME, 'fish-runtime', 'state');
 const FILE = join(DIR, 'context.json');
@@ -19,13 +20,9 @@ const COMPACT_KEEP = 72;   // 压完至少留最近 72 条原话
 
 const EMPTY = { summary: '', turns: [], activeTopic: '', lastCompactAt: 0, updatedAt: 0 };
 
-/** 频道归槽：QQ 私聊与面板 localchat 共享 master 主线；群聊/外网独立分槽；测试彻底隔离 */
-export function slotOfChannel(channelId = '') {
-  const s = String(channelId || '').trim();
-  if (!s) return 'master';
-  if (/^(standalone:test|test)$/i.test(s)) return 'test';
-  if (/^(group:|douyin:|bili:|tieba:)/i.test(s)) return s;
-  return 'master';
+/** 频道归槽：仅主人私聊/面板进 master；好友私聊/群聊/外网严格独立分槽；测试与后台自主动作隔离 */
+export function slotOfChannel(channelId = '', opts = {}) {
+  return sessionKeyOf(channelId, opts);
 }
 
 export function relTimeLabel(ts, now = Date.now()) {
@@ -79,12 +76,13 @@ export function saveContext(ctx) {
  * 记一句。role: 'me' 是我说的，'him' 是他说的，'event' 是发生的事
  * 只在真的说出口/真收到时调用，别把内部琢磨也塞进来。
  */
-export function appendTurn(ctx, { role, text, at = Date.now(), channelId = '' }) {
+export function appendTurn(ctx, { role, text, at = Date.now(), channelId = '', persist = true }) {
   const slot = slotOfChannel(channelId);
-  // 命令行/测试回合绝不污染线上主人聊天上下文
-  if (slot === 'test') return ctx;
-  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  // 命令行/测试回合与后台自主动作绝不污染线上人类对话上下文
+  if (slot === 'test' || slot === 'self') return ctx;
+  const t = cleanCqText(text);
   if (t === '') return ctx;
+  if (!Array.isArray(ctx.turns)) ctx.turns = [];
   const last = ctx.turns[ctx.turns.length - 1];
   if (last && last.role === role && last.text === t && at - Number(last.at || 0) < 60_000) return ctx;
   ctx.turns.push({ role, text: t.slice(0, 500), at, channelId: slot });
@@ -92,7 +90,7 @@ export function appendTurn(ctx, { role, text, at = Date.now(), channelId = '' })
     ctx.activeTopic = `${t.slice(0, 64)}（${hhmm(at)}）`;
   }
   if (ctx.turns.length > MAX_KEEP) ctx.turns = ctx.turns.slice(-MAX_KEEP);
-  saveContext(ctx);
+  if (persist) saveContext(ctx);
   return ctx;
 }
 

@@ -1,3 +1,7 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 出口前的最后一层检查（2026-12-03 建，2026-12-04 补「鱼八股」）
 // 主人：「发消息前再加一层检查，根据我教你说话的规矩」「还有用词，逻辑词，解释」。
 // 12-04 他看完又说：「检查这层有没有做到位，现在说话还是说鱼八股，帮她落实」——
@@ -31,7 +35,7 @@ const CHECK_RULES = { MAX_BUBBLES, MAX_LEN, LOGIC_WORDS, SOFT_WORDS, REPORT_WORD
 
 // 2026-12-04：markdown 链接 / 表情图 / 文件路径里的方括号不能动。
 // 真事：她发「![得意](_stickers/@得意)」被剥成「![得意]」，表情发不出去；
-// 「<CYBER_HOME>/x.md」外面的【】也会被一起啃掉。
+// 「${__CYBER_HOME}/x.md」外面的【】也会被一起啃掉。
 const LINKY = /\]\(|`[^`]*`|!\[[^\]]*\]|https?:\/\/|[A-Za-z]:[\\/]/;
 
 // 整条就是一个占位符（「[图片]」「[文件发送中]」「[语音 2s]」）——那不是文字，是附件本身。

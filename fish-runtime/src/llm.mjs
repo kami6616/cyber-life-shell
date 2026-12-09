@@ -80,7 +80,11 @@ function noteUsage(row) {
       } catch {}
       const pt = Number(row.pt || 0);
       const ct = Number(row.ct || 0);
-      const yuan = (pt / 1e6) * 1 + (ct / 1e6) * 2;
+      // 2026-12-09 省钱改造⑦配套：上游前缀缓存命中部分只按 1/10 计价，以前记账一律按 ¥1/M 算，
+      // 等于把白拿的缓存也当全价记进账单——预算栏会虚高、也看不出改造到底省了多少。
+      const cached = Math.min(pt, Number(row.cached || 0));
+      const miss = Math.max(0, pt - cached);
+      const yuan = (miss / 1e6) * 1 + (cached / 1e6) * 0.1 + (ct / 1e6) * 2;
       cur.calls = Number(cur.calls || 0) + 1;
       cur.pt = Number(cur.pt || 0) + pt;
       cur.ct = Number(cur.ct || 0) + ct;
@@ -255,6 +259,8 @@ export async function chat({ messages, maxTokens = 1200, temperature = null, tim
     tried: tried.length > 1 ? tried : undefined,
     pt: out.usage?.prompt_tokens ?? null,
     ct: out.usage?.completion_tokens ?? null,
+    // 2026-12-09：上游支持隐式前缀缓存却没有记账，白拿了都看不见——把命中数记下来，好判断「稳定段前置」到底省了多少
+    cached: out.usage?.prompt_tokens_details?.cached_tokens ?? out.usage?.opencode?.tokens?.cache_read ?? null,
     ms: out.ms,
     ok: !!out.ok,
     error: out.ok ? undefined : String(out.error || '').slice(0, 120),

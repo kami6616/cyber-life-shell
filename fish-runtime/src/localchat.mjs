@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 本机对话框：http://127.0.0.1:7899
 // 主人 2026-12-01 要的「直接在电脑上给她一个能说话的框」。
 // 它不绕过她的脑子：消息照样从 onMessage → 让她想 → 出话；只是出口不往 QQ 发，落到这个页面上。
@@ -8,7 +10,7 @@ import fs from 'node:fs';
 
 const PORT = Number(process.env.FISH_CHAT_PORT || 7899);
 const HOST = '127.0.0.1';
-const FILE = (__CYBER_RT + '/state/localchat.json');
+const FILE = `${__CYBER_RT}/state/localchat.json`;
 const MAX = 600;
 
 let lines = [];
@@ -60,7 +62,7 @@ function json(res, code, obj) {
 const PAGE = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>小鱼</title>
+<title>大肥鱼</title>
 <style>
 :root{--bg:#0b0e12;--panel:#11161d;--line:#1e2731;--txt:#e6edf5;--dim:#7f8b99;--me:#2b6cb0;--her:#1a222c}
 *{box-sizing:border-box}
@@ -92,7 +94,7 @@ button{height:44px;padding:0 16px;border-radius:12px;border:0;background:#2b6cb0
 button:disabled{opacity:.5;cursor:default}
 </style></head>
 <body><div id="app">
-<header><div class="ava">🐟</div><div><div class="nm">小鱼</div></div><div class="st" id="st">连接中…</div></header>
+<header><div class="ava">🐟</div><div><div class="nm">大肥鱼</div></div><div class="st" id="st">连接中…</div></header>
 <div id="list"></div>
 <div id="typing"></div>
 <footer><textarea id="in" placeholder="跟她说点什么…（Enter 发送，Shift+Enter 换行）"></textarea><button id="send">发送</button></footer>

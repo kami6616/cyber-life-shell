@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-12-02：六本账（threads/todos/notebook/needs/demands/ideas）并成这一本。
 // 数据仍然分块存放，函数各管各的；外面只认这一个模块。
 import fs from 'node:fs';
@@ -16,7 +18,7 @@ import { fastChat } from './mouth.mjs';
 // 以前这些各占一个 json（threads/todos/notebook/needs/demands/ideas 六本），现在都落 state/books.json，
 // 老 json 不再写，只当迁移来源留着。
 
-const FILE = (__CYBER_RT + '/state/books.json');
+const FILE = `${__CYBER_RT}/state/books.json`;
 const BAK = FILE + '.bak';
 
 let cache = null;
@@ -482,7 +484,7 @@ const __todos = (() => {
   // 为什么要这个：她不是没目标，是目标没有轻重——threads 里哪件先记就先做，于是"抖音图文"
   // 一个人占了她四十多拍，别的事一直排不上。权重表把"哪件更值"从临时判断变成看得见的数。
   //
-  // 权重表是他能改的 JSON（<CYBER_HOME>\fish-soul\todos-weights.json），改完下一拍就生效。
+  // 权重表是他能改的 JSON（${__CYBER_HOME}\fish-soul\todos-weights.json），改完下一拍就生效。
   // 分数 = 底分 × 冷却 × 新鲜 × 卡住 × 加急；每次做完/卡住都会反馈到下一次。
 
 

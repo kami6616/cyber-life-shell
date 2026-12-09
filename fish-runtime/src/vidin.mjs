@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 /**
  * 收视频：他在 QQ 里发一段视频，她要看画面也要听声音。
  *
@@ -21,10 +23,10 @@ import { transcribe } from './hear.mjs';
 import { stripCq } from './imgin.mjs';
 
 const run = promisify(execFile);
-const HOME = __CYBER_RT;
+const HOME = `${__CYBER_RT}`;
 const VID_DIR = path.join(HOME, 'state', 'chat-videos');
-const FFMPEG = (process.env.FFMPEG_PATH || 'ffmpeg');
-const FFPROBE = (process.env.FFPROBE_PATH || 'ffprobe');
+const FFMPEG = `${__CYBER_HOME}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe`;
+const FFPROBE = `${__CYBER_HOME}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffprobe.exe`;
 
 function extOf(name, fallback = 'mp4') {
   const m = String(name ?? '').match(/\.([a-z0-9]{2,5})(?:\?|$)/i);

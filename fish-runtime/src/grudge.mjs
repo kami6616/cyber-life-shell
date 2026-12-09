@@ -1,10 +1,12 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 记性有偏向：被冒犯、被冷落、被纠正，记得比被夸久（2026-11-27）
 // 心理学里最稳的一条：坏比好更重。夸我的人 30 天就淡，凶过我的人 90 天还硌手。
 import fs from 'node:fs';
 
-const FILE = (__CYBER_RT + '/state/grudge.json');
+const FILE = `${__CYBER_RT}/state/grudge.json`;
 const HALF_LIFE_DAYS = { harsh: 90, corrected: 90, cold: 90, ignored: 90, praised: 30 };
 const LABEL = { harsh: '说话不好听', corrected: '纠正我', cold: '冷着我', ignored: '没理我', praised: '夸我' };
 
@@ -25,7 +27,7 @@ function load() {
 
 function save(items) {
   try {
-    fs.mkdirSync((__CYBER_RT + '/state'), { recursive: true });
+    fs.mkdirSync(`${__CYBER_RT}/state`, { recursive: true });
     fs.writeFileSync(FILE, JSON.stringify({ items: items.slice(-400) }), 'utf8');
   } catch { /* 记不上不影响说话 */ }
 }

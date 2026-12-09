@@ -21,10 +21,15 @@ function save(d) {
   } catch {}
 }
 
-/** 往里世界丢一条。同一来源同一句话 10 分钟内只留一条（轮询会重复看到同一句）。 */
-export function put({ kind = 'other', from = '', text = '', meta = null, at = Date.now() } = {}) {
+/**
+ * 往里世界丢一条。同一来源同一句话 10 分钟内只留一条（轮询会重复看到同一句）。
+ * 2026-12-09：可以传 dedupeKey（比如 comment|<cid>）——图片评论的正文是空的，
+ * 只按「来源+正文」去重会把同一个人连发的两条图片评论吞成一条。
+ */
+export function put({ kind = 'other', from = '', text = '', meta = null, at = Date.now(), dedupeKey = '' } = {}) {
   const d = load();
-  const key = String(kind) + '|' + String(from) + '|' + String(text).slice(0, 120);
+  const autoId = meta?.cid ? `${kind}|cid:${meta.cid}` : (meta?.rpid ? `${kind}|rpid:${meta.rpid}` : '');
+  const key = String(dedupeKey || autoId || (String(kind) + '|' + String(from) + '|' + String(text).slice(0, 120)));
   const dup = d.items.find((x) => x.key === key && at - Number(x.at || 0) < 600_000);
   if (dup) return { ok: true, dup: true, id: dup.id };
   d.seq += 1;
@@ -33,6 +38,16 @@ export function put({ kind = 'other', from = '', text = '', meta = null, at = Da
   if (d.items.length > CAP) d.items = d.items.slice(-CAP);
   save(d);
   return { ok: true, id: item.id };
+}
+
+/** 事后补正一条：老版本收的图片评论正文是空的，拿 cid 重新抓到之后补上。（2026-12-09） */
+export function updateItem(id, patch = {}) {
+  const d = load();
+  const x = d.items.find((it) => Number(it.id) === Number(id));
+  if (!x) return false;
+  for (const [k, v] of Object.entries(patch || {})) if (k !== 'id') x[k] = v;
+  save(d);
+  return true;
 }
 
 export function list({ kind = null, unseen = false, limit = 20 } = {}) {
@@ -120,4 +135,43 @@ export function redDotLine() {
   if (!c.total) return '';
   const parts = Object.entries(c.byKind).map(([k, n]) => (NAME[k] ?? k) + ' ' + n);
   return '[手机上有个红点：' + c.total + ' 条没看（' + parts.join('、') + '）]';
+}
+
+/**
+ * 2026-12-09 省钱改造③：直接把待办摘要塞进提示词，省掉「查红点」那一轮工具调用。
+ * 今天 510 次工具调用里 douyin_comments/dy_reply_log/social_feed 这类「先看有什么」的占了 100 多次，
+ * 每次都 20k+ token。这里给数字 + 最近几条正文，够她判断要不要动手；真要回的时候再调用一次
+ * douyin_comments（现在是读信箱，不联网，几百字符）。
+ * 只给「要回的那几类」（评论/私信/回复），点赞、作品变化这类不用回的只报数字。
+ */
+export function inboxDigest({ nComment = 3, nDm = 2, maxText = 60, header = true } = {}) {
+  const c = counts();
+  if (!c.total) return '';
+  const parts = Object.entries(c.byKind).map(([k, n]) => (NAME[k] ?? k) + ' ' + n);
+  const head = '[手机上有个红点：' + c.total + ' 条没看（' + parts.join('、') + '）]';
+  const lines = header ? [head] : [];
+  const d = load();
+  const pick = (kind, n, label) => {
+    const xs = d.items.filter((x) => x.kind === kind && !x.seen && !x.repliedAt).slice(-n * 3).reverse();
+    const seenKey = new Set();
+    const got = [];
+    for (const x of xs) {
+      const t = String(x.text || '').trim();
+      if (!t) continue;
+      const nm = String(x.from || '').replace(/^(抖音|B站|贴吧)\s*/, '').replace(/^·+/, '').trim();
+      const k = nm + '|' + t.slice(0, 20);
+      if (seenKey.has(k)) continue;
+      seenKey.add(k);
+      got.push(`${nm}「${t.slice(0, maxText)}」`);
+      if (got.length >= n) break;
+    }
+    if (!got.length) return;
+    lines.push(`· ${label}：${got.join('；')}`);
+  };
+  pick('comment', nComment, `${c.byKind.comment || 0} 条评论没回，最近几条`);
+  pick('dm', nDm, `${c.byKind.dm || 0} 条私信没回，最近几条`);
+  pick('reply', 2, '有人回我');
+  if (lines.length === 0) return header ? head : '';
+  lines.push('（要回的时候调 douyin_comments / phone open 拿 cid、会话，别凭记忆回）');
+  return lines.join('\n');
 }

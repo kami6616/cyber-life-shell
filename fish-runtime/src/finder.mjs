@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 在他电脑上找文件（2026-11-29）。
 //
 // 起因：他让我找「E 盘一个日语歌的音译，名字是字母」，我这边只有 fs_list（一次列一层、60 条）
@@ -30,7 +32,7 @@ function nameMatch(name, needle) {
 /**
  * 找文件。
  * @param {object} o
- * @param {string} [o.roots]      从哪儿找起（默认 E:/ 和 <USER_HOME>），多个用 ; 或 , 隔开
+ * @param {string} [o.roots]      从哪儿找起（默认 E:/ 和 ${__CYBER_HOME}），多个用 ; 或 , 隔开
  * @param {string} [o.name]       文件名里包含这段（支持 * 通配）
  * @param {string} [o.ext]        后缀过滤，例如 .txt 或 txt（多个用逗号）
  * @param {string} [o.contains]   文件内容里包含这段（只查文本类小文件）
@@ -41,7 +43,7 @@ function nameMatch(name, needle) {
 export function findFile({ roots = '', name = '', ext = '', contains = '', max = 20, depth = 6, budgetMs = 20000 } = {}) {
   const rootList = (String(roots || '').trim()
     ? String(roots).split(/[;,]/)
-    : [__CYBER_HOME]
+    : ['E:/', `${__CYBER_HOME}`]
   ).map((r) => r.trim()).filter(Boolean);
   const exts = String(ext || '').split(/[,;]/).map((x) => x.trim().toLowerCase()).filter(Boolean)
     .map((x) => (x.startsWith('.') ? x : '.' + x));

@@ -1,3 +1,7 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 我这边也派一个「长手脚的我」跟着做：他给小鱼下了命令，默认我们俩一起做，
 // 她做她的，我在后台把「她做不到那一段」先走一遍，回来把结论给她。
 // 2026-11-29 主人的原话：你把自己接入小鱼的进程，我下的命令默认你俩一块完成（你作为辅助跟进）。
@@ -59,7 +63,7 @@ export function shouldEscort(text, now = Date.now()) {
 
 function brief(text) {
   return [
-    '小鱼的独立运行时在 <CYBER_HOME>/fish-runtime（零 DSH 依赖，node:sqlite + fetch + WebSocket 直连 NapCat）。',
+    '小鱼的独立运行时在 ${__CYBER_RT}（零 DSH 依赖，node:sqlite + fetch + WebSocket 直连 NapCat）。',
     '她是另一个进程，跟我在同一台机器、同一个文件系统。主人刚对她说了下面这句：',
     '',
     `「${text}」`,
@@ -68,7 +72,7 @@ function brief(text) {
     '1) 这句话她能不能自己做（能 / 部分能 / 不能，一句理由）；',
     '2) 你替她做完的部分：改了哪个文件、跑了什么、结果是什么；',
     '3) 她下一步该做什么（具体到工具名或命令）。',
-    '注意：受管文件（node_modules/dsh-fish-soul 下）必须先建 <CYBER_HOME>/dsh-patches/work/hold，改完 node --check、snapshot、删 hold、reapply --dry。',
+    '注意：受管文件（node_modules/dsh-fish-soul 下）必须先建 ${__CYBER_HOME}/dsh-patches/work/hold，改完 node --check、snapshot、删 hold、reapply --dry。',
     '不要改她的 state 目录里的 json（她正开着）。别重启她，别重启 DSH。',
   ].join('\n');
 }

@@ -135,7 +135,7 @@ function renderChatList(forceScroll = false) {
   } else if (forceScroll) {
     list.scrollTop = list.scrollHeight;
   }
-  if (st) st.textContent = CHAT.thinking ? '她正在想怎么回…' : '双向同步面板与桌宠';
+  if (st) st.textContent = CHAT.thinking ? '思考中…' : '面板与桌宠同步';
 }
 
 async function pollChat() {
@@ -245,8 +245,8 @@ async function pollPetStatus() {
 let __lastPetDetailSig = '';
 function renderPetDetail(force = false) {
   const p = PET_INFO || {};
-  $('#arch-title').textContent = '桌宠与双体联动';
-  $('#arch-sub').textContent = p.online ? ('已连接 ' + (p.url || '127.0.0.1:39555')) : '桌宠未运行（仅网页面板独立运作）';
+  $('#arch-title').textContent = '桌宠联动';
+  $('#arch-sub').textContent = p.online ? ('已连接 ' + (p.url || '127.0.0.1:39555')) : '未连接（面板独立运行）';
   const sig = JSON.stringify({
     online: Boolean(p.online),
     shape: p.shapeLabel || '',
@@ -392,7 +392,7 @@ function renderFeed(s) {
   const box = $('#feed');
   if (!box) return;
   const html = s.feed.map((e) => `
-    <div class="ev"><time>${hhmm(e.t)}</time><p>${esc(e.text)}</p></div>`).join('') || '<div class="ev"><p>还没有流水</p></div>';
+    <div class="ev"><time>${hhmm(e.t)}</time><p>${esc(e.text)}</p></div>`).join('') || '<div class="ev"><p>暂无动态</p></div>';
   if (html === __lastFeedHtml) return;
   __lastFeedHtml = html;
   box.innerHTML = html;
@@ -423,7 +423,7 @@ async function loadDetail(forceRebuild = false) {
     renderPetDetail();
     return;
   }
-  const NAMES = { mood: '情绪', potential: '神经电位', values: '活人三观', sense: '环境感知', bond: '羁绊与日记', vital: '精力与账单', regard: '成长与底气', doing: '手上的事', growth: '成长与底气', memory: '记忆', phone: '手机', owed: '手上的事', works: '成长与底气', money: '精力与账单', skills: '能力与工具', friends: '朋友与频道' };
+  const NAMES = { mood: '情绪', potential: '神经电位', values: '价值判断', sense: '环境感知', bond: '关系与记录', vital: '精力与开销', regard: '自我成长', doing: '当前事务', growth: '自我成长', memory: '记忆', phone: '外部通道', owed: '当前事务', works: '自我成长', money: '精力与开销', skills: '能力与工具', friends: '联系人' };
   const title = (SNAP && (SNAP.organs.find((o) => o.id === id) || {}).name) || NAMES[id] || '档案';
   $('#arch-title').textContent = title;
   try {
@@ -449,28 +449,28 @@ async function loadDetail(forceRebuild = false) {
             <div class="bond-txt">${esc(x.text)}</div>
             <div class="bond-bar"><i class="${cls}" style="width:${Math.max(12, Math.min(100, x.w))}%"></i></div>
           </div>`).join('')
-        : '<div class="bond-empty">暂时还没有记下</div>';
+        : '<div class="bond-empty">暂无记录</div>';
       const diaryHtml = (b.diaries || []).length
         ? b.diaries.map((x) => `<div class="diary-card"><time>${esc(fmtDay(x.at, x.day))}</time><p>${esc(x.text)}</p></div>`).join('')
-        : '<div class="bond-empty">最近还没有新的自我画像</div>';
+        : '<div class="bond-empty">暂无自我记录</div>';
       const momentHtml = (b.moments || []).length
         ? b.moments.map((x) => `<div class="moment-item"><time>${esc(fmtDay(x.at, x.day))}</time><span>${esc(x.text)}</span></div>`).join('')
-        : '<div class="bond-empty">暂时还没有新的羁绊记录</div>';
+        : '<div class="bond-empty">暂无关系记录</div>';
       const bondHtml = `
         <div class="block">
-          <h4>她的小本本 · 暖话（${b.praisedCount || 0}）</h4>
-          <div class="bond-list">${renderNotebook(b.praised || [], 'warm', '记在心里')}</div>
+          <h4>正向印象（${b.praisedCount || 0}）</h4>
+          <div class="bond-list">${renderNotebook(b.praised || [], 'warm', '正向')}</div>
         </div>
         <div class="block">
-          <h4>她的小本本 · 记仇（${b.harshCount || 0}）</h4>
-          <div class="bond-list">${renderNotebook(b.harsh || [], 'harsh', '偷偷记账')}</div>
+          <h4>负向印象（${b.harshCount || 0}）</h4>
+          <div class="bond-list">${renderNotebook(b.harsh || [], 'harsh', '负向')}</div>
         </div>
         <div class="block">
-          <h4>每日自我画像（${b.diaryCount || 0} 篇）</h4>
+          <h4>自我记录（${b.diaryCount || 0}）</h4>
           <div class="diary-list">${diaryHtml}</div>
         </div>
         <div class="block">
-          <h4>珍藏的羁绊瞬间（${b.momentCount || 0} 条）</h4>
+          <h4>关系与视角（${b.momentCount || 0}）</h4>
           <div class="moment-list">${momentHtml}</div>
         </div>`;
       if (switching || __lastDetailRows !== bondHtml) {
@@ -484,10 +484,10 @@ async function loadDetail(forceRebuild = false) {
     if (switching || !document.getElementById('arch-rows-block')) {
       if (id !== 'mood') stopEmotion();
       const extra = id === 'mood'
-        ? `<div class="block" id="mood-radar-block"><h4>情绪 · 八格</h4><svg class="radar" id="radar-mood" viewBox="42 62 340 300" aria-label="情绪雷达"></svg><div class="chart-sub" id="radar-sub"></div></div>
-           <div class="block emo-block"><h4>情绪连线</h4><div class="emo-wrap"><canvas id="emo-canvas" width="720" height="560"></canvas></div><div class="emo-legend" id="emo-legend"></div><small class="emo-note">点一下某个情绪，看它点着了谁。</small></div>`
+        ? `<div class="block" id="mood-radar-block"><h4>八维情绪</h4><svg class="radar" id="radar-mood" viewBox="42 62 340 300" aria-label="情绪雷达"></svg><div class="chart-sub" id="radar-sub"></div></div>
+           <div class="block emo-block"><h4>情绪网络</h4><div class="emo-wrap"><canvas id="emo-canvas" width="720" height="560"></canvas></div><div class="emo-legend" id="emo-legend"></div><small class="emo-note">点击情绪节点查看联动关系</small></div>`
         : id === 'memory'
-          ? `<div class="block"><h4>记忆星图</h4><p class="star-hint">她自己的双线记忆连出来的一张图：点看是哪条，拖一拖能挪，滚轮能缩放。</p><button class="mini-wide" id="star-from-mem">打开她的记忆星图</button></div>`
+          ? `<div class="block"><h4>记忆星图</h4><p class="star-hint">三维语义关联视图，支持旋转、缩放与节点检索。</p><button class="mini-wide" id="star-from-mem">打开记忆星图</button></div>`
           : '';
       arch.innerHTML = `
         ${extra}
@@ -697,7 +697,7 @@ async function loadDouyin() {
       '<div class="dy-stat warn"><b>' + (st.not_published || 0) + '</b><span>没发成</span></div>',
       '<div class="dy-stat"><b>' + d.cards.length + '</b><span>卡片图</span></div>',
     ].join('');
-    $('#dy-note').textContent = '只读：她试过要发的东西、卡在哪一步都在这儿。成功率 ' +
+    $('#dy-note').textContent = '只读记录 · 发布成功率 ' +
       (total ? Math.round((st.confirmed || 0) / total * 100) : 0) + '%。';
 
     const jobsEl = $('#dy-jobs');
@@ -853,7 +853,7 @@ async function loadStar(mode) {
   STAR_STATE.loading = true;
   STAR_STATE.mode = mode;
   const stats = document.getElementById('star-stats');
-  if (stats) stats.textContent = mode === 'nebula' ? '正在把整张图拉过来……' : '正在连她的记忆……';
+  if (stats) stats.textContent = mode === 'nebula' ? '加载星图中…' : '加载记忆中…';
   try {
     const r = await fetch(mode === 'nebula' ? '/api/nebula' : '/api/star');
     const d = await r.json();

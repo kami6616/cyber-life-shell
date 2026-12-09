@@ -1,12 +1,14 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 情绪向量层：几条慢变的底色 + 事件脉冲 + 情绪之间互相推拉 + 记忆共振
 // 底色按小时退（3.5 小时退一半），事件的影响是分钟级，过去就散了
 // 连接只写死 8 条常识关系，不让她自己学——她一天的事件还不够学出稳定结构
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const STATE_DIR = (__CYBER_RT + '/state');
+const STATE_DIR = `${__CYBER_RT}/state`;
 const F = path.join(STATE_DIR, 'feelvec.json');
 
 const BASE = { attach: 0.42, vigilance: 0.22, security: 0.58, craving: 0.36, strain: 0.20 };

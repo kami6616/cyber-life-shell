@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 作息账本（2026-12-06 建）
 // 主人凌晨问「检查作息系统，我看有异常」——查出来的毛病全在「记」这一步，不在「睡不睡」：
 //   ① 她自己说「我要睡了」，只写了 awake=false 和 nextAt，从来没写 sleptAt，
@@ -10,7 +12,7 @@ const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeU
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = process.env.FISH_RUNTIME_ROOT || __CYBER_RT;
+const ROOT = process.env.FISH_RUNTIME_ROOT || `${__CYBER_RT}`;
 const ST = path.join(ROOT, 'state', 'state.json');
 
 const MIN_SPAN = 10 * 60e3;        // 短于十分钟的「一觉」不当真（那是改主意，不是 sleep）

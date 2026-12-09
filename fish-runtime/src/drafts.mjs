@@ -1,11 +1,13 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 没说完的话（2026-12-01 主人：让位不能把她说到一半的话直接咽回去）
 // 他只是又发了一句，系统就把她的答复丢掉——那不是她的决定。
 // 这里只做一件事：把那句话原样留着，下一轮她自己决定接不接着说。
 import fs from 'node:fs';
 
-const F = (__CYBER_RT + '/state/draft.json');
+const F = `${__CYBER_RT}/state/draft.json`;
 const TTL_MS = 120 * 60_000;  // 两小时还没接着说，就当她翻篇了（2026-12-02：原来半小时，睡一觉就过期，醒来想补也补不了）
 
 function read() {

@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 跟人打交道（2026-11-25）
 // 她 live 的时候，插件已经暂停，没人替她回评论、也没人替她发动态。
 // 这里管两件事：
@@ -12,7 +14,7 @@ import { HOME } from './config.mjs';
 import { stripMarkers } from './text.mjs';
 import { fmtTime, nowHeader, hasReplied, markReplied, replyKey } from './replied-store.mjs';
 
-const PKG = (__CYBER_RT + '/src/vendor');
+const PKG = `${__CYBER_RT}/src/vendor`;
 
 export const SOCIAL = {
   replyGapMinutes: 60,   // 两条回复之间至少隔这么久
@@ -23,7 +25,7 @@ export const SOCIAL = {
 };
 
 async function biliClient(log = () => {}) {
-  const mod = await import(new URL('./vendor/channels/bilibili.js', import.meta.url).href);
+  const mod = await import(`file:///${PKG}/channels/bilibili.js`);
   const BiliClient = mod.BiliClient ?? mod.default;
   return new BiliClient({ log });
 }

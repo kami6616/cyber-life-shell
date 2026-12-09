@@ -66,7 +66,7 @@ export function stats({ days = 1, now = Date.now() } = {}) {
     if (Number(it.at) < since) continue;
     out.total++;
     out.counts[it.bucket] = (out.counts[it.bucket] || 0) + 1;
-    const d = new Date(Number(it.at)).toISOString().slice(0, 10);
+    const d = new Date(Number(it.at)).toLocaleDateString('sv-SE');
     out.byDay[d] = out.byDay[d] || {};
     out.byDay[d][it.bucket] = (out.byDay[d][it.bucket] || 0) + 1;
   }

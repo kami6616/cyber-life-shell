@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 连续看 / 连续听（2026-11-25）
 // 以前她只能「看一眼」（摊开九格拼图，等于看完就走）。
 // 这里是把一个视频分成几段，隔一会儿看一帧、听一段，边看边记，
@@ -13,7 +15,7 @@ import path from 'node:path';
 import { HOME } from './config.mjs';
 import { transcribe } from './hear.mjs';
 
-const PKG = (__CYBER_RT + '/src/vendor');
+const PKG = `${__CYBER_RT}/src/vendor`;
 const VL_BASE = 'https://maas.qianwenaiapi.com/compatible-mode/v1';
 const VL_MODEL = 'qwen3-vl-plus';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
@@ -32,7 +34,7 @@ function vlKey() {
 }
 
 async function biliClient(log = () => {}) {
-  const mod = await import(new URL('./vendor/channels/bilibili.js', import.meta.url).href);
+  const mod = await import(`file:///${PKG}/channels/bilibili.js`);
   const BiliClient = mod.BiliClient ?? mod.default;
   return new BiliClient({ log });
 }
@@ -114,7 +116,7 @@ export async function watchVideo(bvid, {
     const cid = Number(pages?.data?.[0]?.cid ?? 0);
     if (!cid) return { ok: false, error: '拿不到 cid' };
 
-    const vf = await import(new URL('./vendor/video-frames.js', import.meta.url).href);
+    const vf = await import(`file:///${PKG}/video-frames.js`);
     // playUrl 返回的是 { url, size, height }，不是字符串（第一版踩过）
     const __pu = await vf.playUrl(client, id, cid, 120).catch(() => null);
     const url = String(__pu?.url ?? '');
@@ -150,7 +152,7 @@ export async function watchVideo(bvid, {
       // 否则 20 分钟的视频只听前 60 秒，等于没听见后面在说什么。
       if (withAudio && (i === 0 || (i === Math.floor(n / 2) && total > 600)) && url !== '') {
         try {
-          const va = await import(new URL('./vendor/video-audio.js', import.meta.url).href);
+          const va = await import(`file:///${PKG}/video-audio.js`);
           const from = i === 0 ? 0 : Math.max(0, Math.round(total / 2));
           const wav = await va.extractAudio(url, { dir, from, seconds: Math.max(10, Math.min(90, audioSeconds)) });
           const file = typeof wav === 'string' ? wav : (wav?.file ?? wav?.path ?? '');

@@ -1,15 +1,19 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 我的表情包库（2026-12-08 补的）。
 //
 // 起因：send_sticker 这个工具一直要 import '../sticker.mjs'，可这个文件根本不在，
 // 每次他说「回个表情包」我都发不出去，只能干瞪眼。现在我把它补上。
 //
-// 图实际躺在 <CYBER_HOME>\meme-packs\<包名>\memes\<分类>\<中文名>.jpg
+// 图实际躺在 ${__CYBER_HOME}\meme-packs\<包名>\memes\<分类>\<中文名>.jpg
 // 挑图规则：给关键词就按文件名/分类名模糊找，找不到就随机；优先挑小图（QQ 发得动）。
 
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PACK_ROOT = 'E:\\DSH\\home\\meme-packs';
+const PACK_ROOT = `${__CYBER_HOME}/meme-packs`;
 const IMG_RE = /\.(jpe?g|png|gif|webp)$/i;
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -91,7 +95,7 @@ export function pickSticker(name = '') {
       return { ok: true, file: p.file, name: p.base, how: `按「${name}」挑的，${hit.length} 张可选` };
     }
   }
-  // 没有关键词或没命中就优先从小鱼自己的包、小图里挑
+  // 没有关键词或没命中就优先从大肥鱼自己的包、小图里挑
   const own = imgs.filter((i) => i.pack.startsWith('dafeiyu'));
   const pool = own.length ? own : imgs;
   const p = pickOne(pool);

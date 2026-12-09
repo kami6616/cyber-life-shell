@@ -1,3 +1,7 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 /**
  * 精力分两本账：**脑子**和**身体**。
  *
@@ -178,7 +182,7 @@ export const ENERGY = {
 
 export function energyConfig() {
   // 2026-12-05 体检 bug 25/31：以前每次调用都重读一遍配置文件（每拍好几次），
-  // 路径还写死在 <CYBER_HOME>。改成跟着 mtime 缓存，路径跟 HOME 走。
+  // 路径还写死在 ${__CYBER_HOME}。改成跟着 mtime 缓存，路径跟 HOME 走。
   let mt = -1;
   try { mt = fs.statSync(CONFIG).mtimeMs; } catch {}
   if (__eCfg && __eCfg.mtime === mt) return __eCfg.cfg;
@@ -240,9 +244,30 @@ export function noteUsage(state, usage, now = Date.now()) {
   return noteSpend(state, yuan, now);
 }
 
+export const USAGE_TODAY = path.join(HOME, 'fish-runtime', 'state', 'usage-today.json');
+
+/**
+ * 2026-12-09 主人问「钱都花哪了」查出来的漏洞：预算闸读的是 state.energy.spendYuan（今天才 0.20 元），
+ * 真实账单在 usage-today.json（今天 13.4 元 / 906 次）——两者读的不是同一本账，软线 15 硬线 30 从来没被触发过。
+ * 现在真实账本说了算：同一天且比本地记的多，就以它为准（取 max，防两边重复记同一笔）。
+ */
+export function syncWithUsageLedger(state, now = Date.now()) {
+  const e = todayEnergy(state, now);
+  try {
+    const j = JSON.parse(fs.readFileSync(USAGE_TODAY, 'utf8'));
+    if (j && j.day === e.day) {
+      const y = Number(j.spendYuan || 0);
+      if (y > e.spendYuan) e.spendYuan = Math.round(y * 10000) / 10000;
+      const c = Number(j.calls || 0);
+      if (c > e.calls) e.calls = c;
+    }
+  } catch {}
+  return e;
+}
+
 export function snapshotEnergy(state, now = Date.now()) {
   const cfg = energyConfig();
-  const e = todayEnergy(state, now);
+  const e = syncWithUsageLedger(state, now);
   const soft = cfg.dailyYuan;
   const hard = cfg.dailyYuan * cfg.hardMultiple;
   return {

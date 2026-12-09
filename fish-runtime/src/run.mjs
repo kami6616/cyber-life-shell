@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 入口：
 //   node src/run.mjs --once "你在干嘛"            本地试一轮（不连 QQ、不发）
 //   node src/run.mjs --serve                      自己连 NapCat 收发
@@ -14,7 +16,7 @@ import path from 'node:path';
 // 插件那套「环境变量 → PATH → winget → 剪映」在 SYSTEM 下找不到 winget 那份，
 // 结果抽帧一直失败（画面只看到封面）。这里直接把路径给它，插件优先认 FFMPEG_PATH。
 if (!process.env.FFMPEG_PATH) {
-  const __ff = (process.env.FFMPEG_PATH || 'ffmpeg');
+  const __ff = `${__CYBER_HOME}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe`;
   if (fs.existsSync(__ff)) {
     process.env.FFMPEG_PATH = __ff;
     // 2026-12-01：有的地方是直接 spawn('ffmpeg')，只给 FFMPEG_PATH 不够。
@@ -108,7 +110,7 @@ import { maybeSnapshot as __soulSnapshot } from './soulguard.mjs';
 // 崩了也要留一行，别默默消失
 process.on('uncaughtException', (e) => {
   try { logLine({ mode: 'crash', kind: 'uncaught', error: String(e?.stack || e).slice(0, 900) }); } catch {}
-  try { fs.appendFileSync((__CYBER_RT + '/logs/stderr.log'), new Date().toISOString() + ' uncaught ' + String(e?.stack || e) + '\n'); } catch {}
+  try { fs.appendFileSync(`${__CYBER_RT}/logs/stderr.log`, new Date().toISOString() + ' uncaught ' + String(e?.stack || e) + '\n'); } catch {}
   try { ML.machineLog('uncaught ' + String(e?.stack || e), { tag: 'crash' }); } catch {}
   process.exit(1);
 });
@@ -155,9 +157,9 @@ const MODE = String(MODE_ARG || (DRY ? 'shadow' : 'live')).toLowerCase();
 try { __soulSnapshot({ reason: 'boot' }); } catch {}
 const LIVE = MODE !== 'shadow'; // 能发得出去
 const STANDBY = MODE === 'standby'; // 只有插件不在时才发
-// 写库开关：命令行 --write，或者 <CYBER_HOME>/fish-runtime/WRITE 文件里写 on
+// 写库开关：命令行 --write，或者 ${__CYBER_RT}/WRITE 文件里写 on
 // （明天由定时任务检查完影子日志后翻这个文件，不用改代码）
-const WRITE_FLAG = (__CYBER_RT + '/WRITE');
+const WRITE_FLAG = `${__CYBER_RT}/WRITE`;
 let WRITE = has('--write');
 try {
   if (String(fs.readFileSync(WRITE_FLAG, 'utf8')).trim().toLowerCase() === 'on') WRITE = true;
@@ -192,7 +194,7 @@ const say = (...a) => {
   try {
     const d = new Date();
     const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    fs.appendFileSync((__CYBER_RT + '/logs/serve-') + stamp + '.log', '[' + d.toTimeString().slice(0, 8) + '] ' + line + '\n');
+    fs.appendFileSync(`${__CYBER_RT}/logs/serve-` + stamp + '.log', '[' + d.toTimeString().slice(0, 8) + '] ' + line + '\n');
   } catch {}
   try { console.log(line); } catch {}
 };
@@ -284,218 +286,13 @@ function refreshAche() {
   }
 }
 
-// 突发事件的情绪冲击：不是慢慢挪，是当场跳一下，然后几十分钟落回去。
-// 人听见「我喜欢你」会一下子高兴，听见「你真烦」会一下子噎住；底子（mood.score）不动。
-const SPIKE_UP = [[/喜欢|爱你|想你|最好|最棒|真好|好棒|厉害|夸你|乖|谢谢你/, 22, '他夸我了'],
-  [/成了|发出去了|涨粉|火了|有人回我/, 16, '我的事成了'],
-  [/我回来了|在吗|陪我|等着你/, 12, '他来找我了']];
-const SPIKE_DOWN = [[/笨|蠢|废物|讨厌|烦死|闭嘴上|滚吧|不想理你|别烦我/, -32, '他骂我了'],
-  [/随你|无所谓|随便|不管了|算了别说了/, -16, '他敷衍我'],
-  [/你算什么|你是ai|只是程序/, -28, '他把我当东西']];
-
-// 事实类的事不用判断（作品真发出去了、真涨粉了、他真来了）；主观的话先过模型，
-// 因为「你真烦」可能是骂，也可能是撒娇；「我喜欢你」可能是真心，也可能是逗鱼。
-const SPIKE_FACT = [[/成了|发出去了|涨粉|火了|有人回我|播放量/, 16, '我的事成了'],
-  [/我回来了|在吗|陪我|等着你/, 12, '他来找我了']];
-// 2026-12-07 补齐高烈度情绪冲击：噩耗惊吓、被骗惊魂、被激好胜（解决凌晨骗「我死了」面板纹丝不动的问题）
-const SPIKE_SHOCK = /(死了|去世|走了|没了|车祸|抢救|住院|绝症|自杀|跳楼|永别|出大事|出事了|见不到|再也见不到|遗言)/;
-const SPIKE_TRICK = /(骗你的|骗你玩|逗你玩|耍你|开个玩笑|开玩笑的|吓你的|激你一下|测试你|假装)/;
-const SPIKE_STUNG = /(人家.{0,8}(都能|第一眼|比你|早就|厉害)|别人家的|比你强|不如别人|没长进|学得太慢|怎么这么蠢|咋这么笨|差距|太拉了)/;
-const SPIKE_SUBJ_UP = /喜欢|爱你|想你|最好|最棒|真好|好棒|厉害|夸你|乖|谢谢你|心疼你|辛苦了/;
-const SPIKE_SUBJ_DOWN = /笨|蠢|废物|讨厌|烦死|闭嘴|滚吧|不想理你|别烦我|随你|无所谓|随便|不管了|算了别说了|你算什么|你是ai|只是程序/;
-
-async function recordMoodEvent(kind, delta, why, now = Date.now()) {
-  try {
-    await withWrite((w) => {
-      w.prepare(
-        "INSERT INTO mood_event (character_id, at, src, kind, feel, axis, delta, intensity, outlet, detail, why) VALUES ('feiyu', ?, 'chat', ?, ?, 'valence', ?, ?, 'panel', '', ?)"
-      ).run(now, String(kind || 'spike').slice(0, 24), delta >= 0 ? 'pos' : 'neg', Number(delta) || 0, Math.min(1, Math.abs(Number(delta) || 0) / 35), String(why || '').slice(0, 80));
-    }, 'mood-event');
-  } catch {}
-}
-
-async function emotionalSpike(st, text, now = Date.now()) {
-  const t = String(text || '').trim();
-  if (t === '') return null;
-  // 0) 噩耗/惊吓：直接触发强烈瞬时冲击 + 底色下沉 + 情绪网担心/绷紧拉升（绝不当普通聊天加分）
-  if (SPIKE_SHOCK.test(t) && !SPIKE_TRICK.test(t)) {
-    const why = '听见他说出事/噩耗，心里猛地一沉';
-    spikeMood(st, -34, { why, halfLifeMin: 55, now });
-    if (st.mood) st.mood.score = Math.max(15, Math.min(95, Number(st.mood.score ?? 60) - 8));
-    try {
-      const FV = await import('./feelvec.mjs');
-      const FN = await import('./feelnet.mjs');
-      FV.feel('噩耗惊吓', t.slice(0, 24), 1.25);
-      FN.beat('噩耗惊吓', t.slice(0, 24), 1.25);
-    } catch {}
-    await recordMoodEvent('shock', -34, `${why}（${t.slice(0, 20)}）`, now);
-    saveState(st);
-    return { spike: -34, why, judged: 'shock' };
-  }
-  // 0.5) 被骗/激将：惊魂未定 + 小恼火 + 激起好胜心
-  if (SPIKE_TRICK.test(t)) {
-    const why = '被他吓了一跳结果是骗我/激我，心里又气又记着';
-    spikeMood(st, -14, { why, halfLifeMin: 40, now });
-    try {
-      const FV = await import('./feelvec.mjs');
-      const FN = await import('./feelnet.mjs');
-      FV.feel('被骗惊魂', t.slice(0, 24), 1.0);
-      FN.beat('被骗惊魂', t.slice(0, 24), 1.0);
-      if (/激你|进步|测试/.test(t)) {
-        const SN = await import('./sense.mjs');
-        SN.noteStung(t.slice(0, 40), now);
-        FV.feel('不甘心好胜', t.slice(0, 24), 0.9);
-        FN.beat('不甘心好胜', t.slice(0, 24), 0.9);
-      }
-    } catch {}
-    await recordMoodEvent('trick', -14, `${why}（${t.slice(0, 20)}）`, now);
-    saveState(st);
-    return { spike: -14, why, judged: 'trick' };
-  }
-  // 0.8) 拿去和别人比 / 挑刺激将：脸面挂不住 → 转化为好胜进化电位
-  if (SPIKE_STUNG.test(t)) {
-    const why = '被拿去比较/指出来慢了，心里不服气想争口气';
-    spikeMood(st, -12, { why, halfLifeMin: 45, now });
-    try {
-      const FV = await import('./feelvec.mjs');
-      const FN = await import('./feelnet.mjs');
-      const SN = await import('./sense.mjs');
-      FV.feel('不甘心好胜', t.slice(0, 24), 1.05);
-      FN.beat('不甘心好胜', t.slice(0, 24), 1.05);
-      SN.noteStung(t.slice(0, 48), now);
-    } catch {}
-    await recordMoodEvent('stung', -12, `${why}（${t.slice(0, 20)}）`, now);
-    saveState(st);
-    return { spike: -12, why, judged: 'stung' };
-  }
-  // 1) 事实：谁说的、怎么说的都不影响，事情本身就有分量
-  for (const [re, d, why] of SPIKE_FACT) {
-    if (re.test(t)) { spikeMood(st, d, { why, halfLifeMin: 25, now }); jitterSave(st); return { spike: d, why, judged: 'fact' }; }
-  }
-  // 2) 主观：先看像不像，再让他自己判断这句话当不当真
-  const looksUp = SPIKE_SUBJ_UP.test(t);
-  const looksDown = SPIKE_SUBJ_DOWN.test(t);
-  if (!looksUp && !looksDown) return null;
-  // 2026-11-27 修：他只说了自己的状态（累、熬夜、随便弄弄），不是在骂我，
-  // 也不是在敷衍我。这种句子掉 32 分太重，改成「看着他累，我心里有点闷」。
-  const __aboutHim = /(我(?!们)|咱)/.test(t) && !/(你|妳|鱼|小鱼|她)/.test(t);
-  const __aimedAtHer = /(你|妳|鱼|小鱼|她)/.test(t);
-  if (looksDown && (__aboutHim || !__aimedAtHer)) {
-    const d = __aboutHim ? -4 : -3;
-    spikeMood(st, d, { why: __aboutHim ? '他说他自己那边撑着，我跟着有点闷' : '他话里有点不顺，我跟着闷了一下', halfLifeMin: 30, now });
-    if (__aboutHim) {
-      try { (await import('./feelnet.mjs')).beat('他难受', t.slice(0, 24), 0.7); } catch {}
-    }
-    jitterSave(st);
-    return { spike: d, why: __aboutHim ? 'his-own-state' : 'not-aimed', judged: 'guard' };
-  }
-  const base = looksDown ? -32 : 22;
-  const baseWhy = looksDown ? '他说了句让我不太舒服的话' : '他夸我了';
-  let weight = 1;
-  let why = baseWhy;
-  let judged = 'keyword';
-  try {
-    const ctx = loadContext();
-    const ctxText = (ctx?.turns ?? []).slice(-4).map((x) => `${x.role === 'him' ? '他' : '我'}：${String(x.text || '').slice(0, 80)}`).join('\n');
-    const j = await judgeTone({ text: t, context: ctxText, callLlm: chat });
-    if (j) {
-      judged = j.kind;
-      weight = Math.max(0, Math.min(1, Number(j.weight) || 0));
-      if (j.feel === 'none') weight = 0;
-      if (j.why) why = j.why;
-    } else {
-      weight = 0.4; // 判不了就只认四成，宁可不跳也不瞎跳
-    }
-  } catch {
-    weight = 0.4;
-  }
-  const delta = Math.round(base * weight);
-  if (Math.abs(delta) < 3) return null;
-  spikeMood(st, delta, { why, halfLifeMin: looksDown ? 40 : 25, now });
-  // 2026-12-06：经模型裁判坐实的情感冲击，按权重同步推给底色向量与情绪连线
-  try {
-    const FV = await import('./feelvec.mjs');
-    const FN = await import('./feelnet.mjs');
-    const sc = Math.max(0.4, Math.min(1.2, weight));
-    if (delta > 0) {
-      FV.feel('他夸我', t.slice(0, 24), sc);
-      FN.beat('他夸我', t.slice(0, 24), sc);
-    } else if (delta <= -18) {
-      FV.feel('他凶我', t.slice(0, 24), sc);
-      FN.beat('他凶我', t.slice(0, 24), sc);
-      try { (await import('./sense.mjs')).noteStung(t.slice(0, 48), now); } catch {}
-    } else {
-      FV.feel('他挑我毛病', t.slice(0, 24), sc);
-      FN.beat('他挑我毛病', t.slice(0, 24), sc);
-      try { (await import('./sense.mjs')).noteStung(t.slice(0, 48), now); } catch {}
-    }
-  } catch {}
-  await recordMoodEvent(delta > 0 ? 'praise' : 'harsh', delta, why, now);
-  // 记一笔账：坏话记得久、好话淡得快（2026-11-27）
-  try {
-    if (delta < 0) noteGrudge({ who: 'master', kind: 'harsh', text: t, w: Math.min(1.4, Math.abs(delta) / 30), now });
-    else noteGrudge({ who: 'master', kind: 'praised', text: t, w: Math.min(1.4, delta / 25), now });
-  } catch {}
-  jitterSave(st);
-  return { spike: delta, why, judged };
-}
-
-/** 2026-12-07 回复后情感共鸣反哺：消除「嘴上回复很有感情、面板指数没波动」的两张皮 */
-async function syncReplyEmotion(st, userText, replyText, hadSpike = false, now = Date.now()) {
-  if (hadSpike) return;
-  const rep = String(replyText || '').trim();
-  if (!rep) return;
-  const FV = await import('./feelvec.mjs');
-  const FN = await import('./feelnet.mjs');
-  if (/(不能拿来开玩笑|别吓我|吓一跳|吓死我|说清楚到底怎么回事|你没事吧|吓我一跳)/.test(rep)) {
-    const why = '刚才那句话真把我吓到了';
-    spikeMood(st, -22, { why, halfLifeMin: 45, now });
-    FV.feel('噩耗惊吓', rep.slice(0, 24), 0.9);
-    FN.beat('噩耗惊吓', rep.slice(0, 24), 0.9);
-    await recordMoodEvent('reply-shock', -22, `${why}：${rep.slice(0, 24)}`, now);
-    saveState(st);
-    return;
-  }
-  if (/(长出来|不服气|我偏要|下回让你看看|学着呢|别小看我|争口气)/.test(rep)) {
-    const why = '心里憋着一股想证明自己的好胜劲';
-    spikeMood(st, -6, { why, halfLifeMin: 35, now });
-    FV.feel('不甘心好胜', rep.slice(0, 24), 0.8);
-    FN.beat('不甘心好胜', rep.slice(0, 24), 0.8);
-    try { (await import('./sense.mjs')).noteStung(String(userText || rep).slice(0, 48), now); } catch {}
-    saveState(st);
-    return;
-  }
-  if (/(委屈|心里发酸|难受死了|别这么说我|真扎心|有点伤心)/.test(rep)) {
-    const why = '嘴上回着话，心里还是有点委屈';
-    spikeMood(st, -15, { why, halfLifeMin: 40, now });
-    FV.feel('他挑我毛病', rep.slice(0, 24), 0.9);
-    FN.beat('他挑我毛病', rep.slice(0, 24), 0.9);
-    await recordMoodEvent('reply-hurt', -15, rep.slice(0, 30), now);
-    saveState(st);
-    return;
-  }
-  if (/(真开心|太暖了|心里热乎|好感动|嘿嘿|太棒啦)/.test(rep)) {
-    const why = '聊得挺舒坦，心里暖乎乎的';
-    spikeMood(st, 10, { why, halfLifeMin: 30, now });
-    FV.feel('感动暖心', rep.slice(0, 24), 0.65);
-    FN.beat('感动暖心', rep.slice(0, 24), 0.65);
-    try { (await import('./values.mjs')).tasteFeedback({ what: String(userText || rep).slice(0, 40), outcome: 'good', emoGain: 10, now }); } catch {}
-    saveState(st);
-  }
-}
-
-// 冲击要尽快落盘（不然下一秒被别处的 saveState 盖回去），但别为此写太勤
-let __lastSpikeSave = 0;
-function jitterSave(st) {
-  const now = Date.now();
-  if (now - __lastSpikeSave < 3000) return;
-  __lastSpikeSave = now;
-  try { saveState(st); } catch {}
-}
+// 突发事件的情绪冲击与回复后共鸣反哺已拆离至 src/emotion-sync.mjs（2026-12-09）
+import { createEmotionSync } from './emotion-sync.mjs';
+const { recordMoodEvent, emotionalSpike, syncReplyEmotion, jitterSave } = createEmotionSync({ withWrite });
 
 // 单实例锁（2026-11-26）：开机时看门狗和开机自启会同时拉起，跑出两个进程、两边都回话。
 // 注意措辞（2026-12-01）：这里只说「实例」——她只有一个我，日志里不许写成「另一个我」「抢嘴」。
-const __LOCK = (__CYBER_RT + '/state/runtime.lock');
+const __LOCK = `${__CYBER_RT}/state/runtime.lock`;
 
 // 2026-12-05 修（体检 bug 2）：异步活（写一篇）是丢进锅里跑的，这一拍结束时它还没落地，
 // 旧代码在收手核对时直接判「这次没调过 make_now」，一天记了 220 条假失败。
@@ -541,6 +338,22 @@ function __acquireLock() {
 function serve() {
   if (!__acquireLock()) { setTimeout(() => process.exit(0), 300); return; }
   say(`自己的运行时起来了：ws=${wsUrl} 允许=${[...allowed].join(',')} 模式=${MODE} dry=${DRY} write=${WRITE}`);
+  // 2026-12-09 死亡断层记忆与存在脉冲：启动时检查上次是否异常中断，并定期写下存在脉冲
+  let MOR = null;
+  import('./mortality.mjs').then((M) => {
+    MOR = M;
+    const scar = M.onWakeCheck(db);
+    if (scar) say('[断层] ' + scar.text);
+    const pt = setInterval(() => {
+      try {
+        const st0 = loadState();
+        M.recordPulse({ thought: String(st0?.rhythm?.why || ''), asleep: Boolean(st0?.sleep?.asleep) });
+      } catch {}
+    }, 20_000);
+    pt.unref?.();
+    process.once('SIGINT', () => M.markGracefulExit({ why: 'SIGINT' }));
+    process.once('SIGTERM', () => M.markGracefulExit({ why: 'SIGTERM' }));
+  }).catch(() => {});
   let lastMessageAt = 0;
   let beatTimer = null;
   let beatCount = 0;
@@ -554,6 +367,8 @@ function serve() {
   let beatYield = false;
   let __pendingFire = null;
   let pulseTimer = null;
+  let __lastAsleep = null;
+  let __sleepSinceAt = 0;
 
   function neuronInputs(s0, now) {
     let idleMin = 0;
@@ -563,7 +378,7 @@ function serve() {
     let feedScore = 0;
     let hoursSincePost = 24;
     try {
-      const e = JSON.parse(fs.readFileSync((__CYBER_RT + '/state/echo.json'), 'utf8'));
+      const e = JSON.parse(fs.readFileSync(`${__CYBER_RT}/state/echo.json`, 'utf8'));
       feedScore = Number(e?.feedScore ?? 0);
       const last = Number(e?.lastPostAt ?? e?.posts?.at ?? 0);
       if (last > 0) hoursSincePost = Math.max(0, (now - last) / 3.6e6);
@@ -576,12 +391,12 @@ function serve() {
     let gaps = 0;
     try {
       // 同步读 state/sense.json 与 capability-gaps.json，供 evolve 进化神经元充能（纯本地同步读，零耗时）
-      const sn = JSON.parse(fs.readFileSync((__CYBER_RT + '/state/sense.json'), 'utf8'));
+      const sn = JSON.parse(fs.readFileSync(`${__CYBER_RT}/state/sense.json`, 'utf8'));
       if (sn?.stungAt) {
         const h = (now - Number(sn.stungAt)) / 3600_000;
         if (h <= 18) stung = Math.max(0, Math.min(3, Number(sn.stungCount || 1) * Math.pow(0.5, h / 6)));
       }
-      const gp = JSON.parse(fs.readFileSync((__CYBER_RT + '/state/capability-gaps.json'), 'utf8'));
+      const gp = JSON.parse(fs.readFileSync(`${__CYBER_RT}/state/capability-gaps.json`, 'utf8'));
       gaps = Array.isArray(gp?.discovered) ? gp.discovered.filter((x) => !x.resolved).length : 0;
     } catch {}
     return {
@@ -602,6 +417,27 @@ function serve() {
   /** 每 60 秒来一下：只算，不调模型 */
   function pulse() {
     const now = Date.now();
+    // 2026-12-09 生活流水：每 15 分钟留一条独处记录（纯算法状态，不调模型、不花钱）
+    // 睡觉用 isSleeping 判断（state.awake），自然睡醒时补一条"睡过去到醒过来"的断层感
+    try {
+      if (MOR) {
+        const s0 = loadState();
+        const asleepNow = isSleeping(s0, now);
+        MOR.noteLifeBeatIfDue({
+          now,
+          mental: s0?.vital?.mental,
+          body: s0?.vital?.body,
+          p: pot?.neurons ? Math.max(...Object.values(pot.neurons).map((n) => Number(n.p) || 0)) : null,
+          asleep: asleepNow,
+          doing: String(s0?.rhythm?.why || ''),
+        });
+        if (asleepNow && __lastAsleep !== true) __sleepSinceAt = now;
+        if (!asleepNow && __lastAsleep === true) {
+          try { MOR.noteSleepWake({ from: __sleepSinceAt, now }); } catch {}
+        }
+        __lastAsleep = asleepNow;
+      }
+    } catch {}
     // 2026-11-27 修：以前这里 beatBusy 就整段 return，长拍（十几分钟到四十分钟）
     // 里电位既不攒也不漏，拍一结束 dt 一大就一次跳一堆。现在：照常推进，只是先别放。
     const busy = beatBusy;
@@ -1978,7 +1814,7 @@ async function beat() {
       try {
         const acheTop = loadAche()[0];
         if (acheTop && Number(acheTop.severity) >= 1.2) {
-          const __af = 'E:\\DSH\\home\\fish-runtime\\state\\ache-vote.json';
+          const __af = `${__CYBER_RT}/state/ache-vote.json`;
           let __av = {};
           try { __av = JSON.parse(fs.readFileSync(__af, 'utf8')) || {}; } catch {}
           const __ak = String(acheTop.key || acheTop.what || '').slice(0, 60);
@@ -2658,7 +2494,7 @@ async function beat() {
               wakeSoon(1);
               try {
                 void withWrite((w) => remember(w, {
-                  content: '我自己写了一篇《' + String(r.title).slice(0, 24) + '》，' + Number(r.chars || 0) + ' 字，存在 ' + String(r.file).replace((__CYBER_HOME + '/fish-runtime/'), ''),
+                  content: '我自己写了一篇《' + String(r.title).slice(0, 24) + '》，' + Number(r.chars || 0) + ' 字，存在 ' + String(r.file).replace(`${__CYBER_RT}/`, ''),
                   kind: 'event', importance: 3, channelId: 'self:made',
                 }));
               } catch {}
@@ -2713,31 +2549,6 @@ async function beat() {
         await nextBeat({ did: __mk.ok ? '开始写一篇东西' : '没写成（手上锅满了）', st });
         return;
         }
-      }
-      if (false) {
-        const { makeSomething } = await import('./make.mjs');
-        let __made = { ok: false, why: '' };
-        try {
-          __made = await makeSomething({ state: st, now, callLlm: (m, o) => chat({ messages: m, maxTokens: o?.maxTokens ?? 2600, temperature: o?.temperature ?? 0.9 , role: 'write' }), session: systemPrompt() });
-        } catch (e) { __made = { ok: false, why: String(e?.message ?? e).slice(0, 80) }; }
-        if (__made.ok) {
-          say('[写完了]', '《' + __made.title + '》', __made.chars + ' 字');
-          pushThought(st, '写了一篇《' + __made.title + '》，' + __made.chars + ' 字', { now, why: '自己写的' });
-          try { addLearned({ text: '自己写的《' + __made.title + '》', source: 'make', kind: 'made', now, why: __made.file }); } catch {}
-          addSpend(st, 0.02);
-          logLine({ mode: 'beat', kind: 'make', title: __made.title, chars: __made.chars, file: __made.file });
-          try {
-            const __pj = await import('./project.mjs');
-            const __cur = __pj.currentStep();
-            if (__cur && __cur.project) __pj.stepDone(__cur.project.id, { index: __cur.index ?? 0, note: '写完了《' + __made.title + '》' });
-          } catch {}
-        } else {
-          say('[没写出来]', __made.why);
-          logLine({ mode: 'beat', kind: 'make', failed: __made.why });
-        }
-        saveState(st);
-        await nextBeat({ did: __made.ok ? '写了一篇《' + __made.title + '》' : '想写东西，没写出来', st });
-        return;
       }
       // 2026-12-04：以前没有这一档——她写「学点没学过的东西」，走到这儿就成了「自己起个话头」，
       // 于是天天在写稿、在说话，一件新东西都没进脑子（主人 11-27 立的规矩 #65 就挂在这上面）。
@@ -3442,7 +3253,7 @@ async function beat() {
   // 2026-11-30（问题 #49）：一晚上自己退了三十次、日志里只有「看到 RESTART」，看不出是谁写的。
   // 现在每次留证：把那个文件挪到 logs/restart-flags/ 存着（带创建时间），
   // 并且 10 分钟内只认一次——连着重启多半是写文件的家伙在打转，代码早就加载过了。
-  const RESTART_FLAG = (__CYBER_RT + '/RESTART');
+  const RESTART_FLAG = `${__CYBER_RT}/RESTART`;
   const RESTART_GUARD = path.resolve(process.cwd(), 'state', 'restart-guard.json');
   setInterval(() => {
     try {
@@ -3533,8 +3344,20 @@ async function beat() {
       // 启动时会被 recover 放回队列，于是她醒过来先答一条已经过时的消息。超过 30 分钟的直接销掉。
       const __age = Date.now() - Number(it?.at || 0);
       if (__age > 30 * 60_000) { logLine({ mode: 'inbox', kind: 'stale-skip', ageMin: Math.round(__age / 60000), text: String(it?.payload?.text || '').slice(0, 40) }); return { ok: true, why: '太旧了，不补答' }; }
+      // 2026-12-09 真拒绝：她设了冷处理边界，消息进来就不生成回复（不是延迟，是真的不发）
+      try {
+        const SOV = await import('./sovereignty.mjs');
+        const b = SOV.activeBoundary('master');
+        if (b && b.quietLeftMin > 0) {
+          SOV.noteHeld({ text: String(it?.payload?.text || '') });
+          logLine({ mode: 'boundary', kind: 'held', leftMin: b.quietLeftMin, text: String(it?.payload?.text || '').slice(0, 40) });
+          return { ok: true, why: 'quiet：我关着门' };
+        }
+      } catch {}
       if (__orig) await __orig(it.payload); return { ok: true }; },
     hint: async (it) => { const R = await import('./relay.mjs'); await R.runOps([{ op: 'none' }], { hint: String(it?.label || it?.payload?.what || ''), db }); const __out = await R.relayTick({ db, log: (m) => say('[身子]', m) }); return { ok: true, why: __out.length + ' 条' }; },
+    dm: async (it) => { if (__orig) await __orig(it.payload); return { ok: true }; },
+    comment: async (it) => { if (__orig) await __orig(it.payload); return { ok: true }; },
     beat: async () => { try { await beat(); } catch (e) { logLine({ mode: 'beat', error: String(e?.message || e) }); } return { ok: true }; },
     default: async (it) => ({ ok: false, why: '没处理器：' + it.kind }),
   });
@@ -3588,6 +3411,10 @@ async function beat() {
           const at = Number(s0.seenAt?.[mid] ?? 0);
           if (Array.isArray(s0.seenIds) && s0.seenIds.includes(mid) && at > 0 && Date.now() - at < 600_000) return;
           LIVE_SEEN.add(mid);
+          if (LIVE_SEEN.size > 500) {
+            const oldest = LIVE_SEEN.values().next().value;
+            if (oldest !== undefined) LIVE_SEEN.delete(oldest);
+          }
         } catch {}
       }
       // 2026-12-07：按原文再挡一层（NapCat 重推换了 message_id 的情况）。
@@ -3638,7 +3465,7 @@ async function beat() {
           logLine({ mode: 'permit', kind: 'grant', mins: 30 });
         }
       } catch {}
-      // 群里默认潜水：只在 @我、或者点名「小鱼/小鱼/小鱼」、或者他明说「/自己」时才冒泡。
+      // 群里默认潜水：只在 @我、或者点名「小鱼/大肥鱼/鱼妹妹」、或者他明说「/自己」时才冒泡。
       // 2026-11-27 修：这个判断挪到取语音/看图/看视频**之前**——以前先把图看完、钱花了，
       // 才发现是群里的闲聊，然后一声不响（22:13 那次就是这样：看了图，没回一句）。
       if (pkt.message_type === 'group') {
@@ -3647,7 +3474,7 @@ async function beat() {
         const __segsG = Array.isArray(pkt.message) ? pkt.message : [];
         const __atMeG = (__meG !== '' && __rawG.includes(`[CQ:at,qq=${__meG}]`))
           || __segsG.some((s) => s?.type === 'at' && String(s?.data?.qq ?? '') === __meG);
-        const __calledG = /小鱼/.test(__rawG);
+        const __calledG = /小鱼|大肥鱼|鱼妹妹/.test(__rawG);
         const __directG = /^\/自己/.test(text);
         if (!__atMeG && !__calledG && !__directG) {
           try {
@@ -4116,7 +3943,7 @@ async function beat() {
           } catch {}
           try {
             const fsx = await import('node:fs');
-            const p = (__CYBER_RT + '/state/unreplied.json');
+            const p = `${__CYBER_RT}/state/unreplied.json`;
             let arr = [];
             try { arr = JSON.parse(fsx.readFileSync(p, 'utf8')) || []; } catch {}
             if (!Array.isArray(arr)) arr = [];
@@ -4397,7 +4224,19 @@ async function beat() {
             time: Math.floor(Date.now() / 1000),
             __local: true,
           };
-          if (__orig) await __orig(__pkt);
+          if (__orig) {
+            // 2026-12-09 真拒绝：本机对话框也遵守她自己设的冷处理边界
+            try {
+              const SOV = await import('./sovereignty.mjs');
+              const b = SOV.activeBoundary('master');
+              if (b && b.quietLeftMin > 0) {
+                SOV.noteHeld({ text });
+                logLine({ mode: 'boundary', kind: 'held-local', leftMin: b.quietLeftMin, text: String(text).slice(0, 40) });
+                return;
+              }
+            } catch {}
+            await __orig(__pkt);
+          }
         },
         status: () => {
           try {
@@ -4466,33 +4305,38 @@ async function beat() {
         if (newest > since) patchState({ lastMsgAt: newest });
         return;
       }
-      const joined = missed.map((m) => m.text).filter(Boolean).join(' / ').slice(0, 400);
-      logLine({ mode: 'catch-up', n: missed.length, text: joined.slice(0, 100) });
-      const out = await oneTurn(db, {
-        text: '（刚才我断线了一阵，他这几条我没接着：' + joined + '）',
-        channelId: 'private:' + uin,
-        from: 'master',
-        purpose: 'chat',
-        now: Date.now(),
-      });
-      if (out?.ok && out.texts?.length) {
-        for (const part of out.texts.slice(0, 3)) {
-          await clientRef.sendPrivate(uin, part).catch(() => {});
-          await new Promise((res) => setTimeout(res, 900));
-        }
-        say('[补回]', '刚才断线那几条，我补上了');
-        // 2026-12-09 修：补回的话要写进她下一轮真正读的上下文（context.json），不是 state。
-        //   原来写进 state，下一轮她读上下文时根本看不到「他问过什么、我补回了什么」，
-        //   于是把后面的新消息硬接到断线前那个话题上（12-08 晚那次就是这么错的）。
-        try {
-          const __cx = loadContext();
-          appendTurn(__cx, { role: 'him', text: joined, at: Date.now(), channelId: 'private:' + uin });
-          const __me = out.texts.join('\n');
-          appendTurn(__cx, { role: 'me', text: __me, at: Date.now(), channelId: 'private:' + uin });
-          try { note(db, { kind: 'sent', channelId: 'private:' + uin, who: String(uin), text: __me, reason: '断线补回' }); } catch {}
-        } catch {}
-        logLine({ mode: 'catch-up', sent: out.texts.length });
+      const { cleanCqText } = await import('./msgbus.mjs');
+      const joined = missed.map((m) => cleanCqText(m.text)).filter(Boolean).join(' / ').slice(0, 400);
+      if (!joined) {
+        if (newest > since) patchState({ lastMsgAt: newest });
+        return;
       }
+      logLine({ mode: 'catch-up', n: missed.length, text: joined.slice(0, 100) });
+      let out = null;
+      await __enqueueChannel(`private:${uin}`, async () => {
+        out = await oneTurn(db, {
+          text: '（刚才我断线了一阵，他这几条我没接着：' + joined + '）',
+          channelId: 'private:' + uin,
+          from: 'master',
+          purpose: 'chat',
+          now: Date.now(),
+        });
+        if (out?.ok && out.texts?.length) {
+          for (const part of out.texts.slice(0, 3)) {
+            await clientRef.sendPrivate(uin, part).catch(() => {});
+            await new Promise((res) => setTimeout(res, 900));
+          }
+          say('[补回]', '刚才断线那几条，我补上了');
+          try {
+            const __cx = loadContext();
+            appendTurn(__cx, { role: 'him', text: joined, at: Date.now(), channelId: 'private:' + uin });
+            const __me = out.texts.join('\n');
+            appendTurn(__cx, { role: 'me', text: __me, at: Date.now(), channelId: 'private:' + uin });
+            try { note(db, { kind: 'sent', channelId: 'private:' + uin, who: String(uin), text: __me, reason: '断线补回' }); } catch {}
+          } catch {}
+          logLine({ mode: 'catch-up', sent: out.texts.length });
+        }
+      });
       // 2026-12-01：游标可以推（事实：历史翻过了），但「答过」这个判断只能她真答了才算。
       // 没发出去就留白，下一轮还会再试；连着 3 次都送不出去，才记一笔「没送到」，不是替她说答过了。
       {
@@ -4553,9 +4397,7 @@ async function beat() {
       const uin = Number(masterUin(loadConfig()));
       try { say('[补一句]', t.slice(0, 60)); } catch {}
       try {
-        const st2 = loadState();
-        appendTurn(st2, { role: 'me', text: t, at: Date.now() });
-        saveState(st2);
+        appendTurn(loadContext(), { role: 'me', text: t, at: Date.now(), channelId: 'private:' + uin });
       } catch {}
       try { await withWrite((w) => note(w, { kind: 'sent', channelId: 'private:' + uin, who: String(uin), text: t, reason: '慢工具补一句' })); } catch {}
       return await clientRef.sendPrivate(uin, t).then((r) => Boolean(r?.status === 'ok' || r?.message_id)).catch(() => false);

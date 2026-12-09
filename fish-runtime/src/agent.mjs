@@ -1,14 +1,15 @@
 // 一轮对话：拿话 → 拼提示词 → 调模型（给足预算，顶到就再加）→ 切段
 // 2026-11-27：按「要最好的」定档——不再按任务类型省预算
-import { chat, llmInfo } from './llm.mjs';
-import { sessionFor } from './llm.mjs';
-import { isPasteRequest, splitReply, systemPrompt, turnPrompt } from './persona.mjs';
-import { TOOL_DEFS, runTool, syncMineTools } from './tools.mjs';
+import { chat, llmInfo, sessionFor } from './llm.mjs';
+import { trimMap } from './io.mjs';
+import { isPasteRequest, splitReply, systemPrompt, systemPromptParts, turnPrompt } from './persona.mjs';
+import { TOOL_DEFS, runTool, syncMineTools, LIFE_DEFS, MORE_TOOLS_DEF } from './tools.mjs';
 import { notePain } from './pain.mjs';
 import { queryVector as qvecOf } from './vec.mjs';
 import { readBias } from './bias.mjs';
 import { masterAccounts } from './identity.mjs';
 import { logLine } from './config.mjs';
+import fs from 'node:fs';
 
 // 2026-12-06 安全隔离（纵深防御 P0-2）：
 // 本机高危工具（执行命令、读写/搜索宿主机文件、改源码、造工具、截屏/控桌）仅允许主人私聊与本机自驱回合使用。
@@ -51,6 +52,53 @@ const __failSeen = new Map(); // 同一个工具+同一个错，撞第二次才�
 // （以前 failguard 只管拍循环里挑的那件事：刷/听/看/写/学；改代码、跑命令这条线没人管，
 //   失败了只往痛觉和问题本里记一笔，下一句提示词还是那句软绵绵的「别硬撞」。）
 const __toolStreak = new Map();
+
+// 2026-12-09 省钱改造②⑤：查询类工具在 TTL 内重复调用，直接回「刚查过、没变」，不再真的去查一遍；
+// 文件类（读/搜/列）还带指纹（大小+修改时间），文件动过就不算命中。
+// 今天的账：510 次工具调用里精确重复 204 轮，光 douyin_comments{id:latest} 就 21 次。
+const __repeatCache = new Map();
+const READ_AGAIN_TTL = new Map([
+  ['douyin_comments', 120], ['dy_reply_log', 180], ['social_feed', 180], ['send_sticker', 300],
+  ['phone', 90], ['attention', 120], ['my_stats', 120], ['bili_me', 120], ['self_state', 120],
+  ['check', 120], ['read_lines', 600], ['fs_read', 600], ['grep', 300], ['glob', 180],
+  ['fs_list', 180], ['find_file', 300], ['recall', 300], ['mine', 300], ['problem', 300],
+  ['skills', 600], ['toolbook', 600], ['look_screen', 60], ['desk', 60], ['bili_search', 300],
+  ['web_search', 300], ['dy_pages', 120], ['project', 300],
+]);
+const __NO_CACHE_ARG = /"(?:refresh|fresh|force|now|latest)"\s*:\s*true/;
+// 只缓存「看」的结果：带写动词的参数（reply/send/post/…）一律不缓存——不然「回了但其实是缓存」会骗人。
+const __MUTATING_ARG = /"(?:action|op|cmd|do|name|kind|type|mode)"\s*:\s*"(?:reply|send|post|write|edit|delete|del|remove|mark|set|call|create|add|install|upload|run|exec|start|stop|restart|clear|reset|move|rename|save|publish|comment|dm|like|unlike|forward|follow)"/i;
+const __PHONE_READ = /^(?:status|read|refresh|view|read_latest|peek|list)$/i;
+function __cacheable(name, args) {
+  if (!READ_AGAIN_TTL.has(name)) return false;
+  const js = JSON.stringify(args || {});
+  if (__NO_CACHE_ARG.test(js) || __MUTATING_ARG.test(js)) return false;
+  if (name === 'phone' && !__PHONE_READ.test(String(args?.action ?? ''))) return false;
+  if (name === 'send_sticker') return args?.list === true;
+  if (name === 'mine') return false;
+  return true;
+}
+const __FILE_TOOLS = new Set(['read_lines', 'fs_read', 'grep', 'fs_list', 'glob', 'find_file']);
+function __fpOf(name, args) {
+  if (!__FILE_TOOLS.has(name)) return '';
+  const p = args?.path || args?.file || args?.dir || args?.cwd || args?.root;
+  if (!p || typeof p !== 'string') return '';
+  try {
+    const s = fs.statSync(p);
+    return `${s.size}|${Math.round(s.mtimeMs)}`;
+  } catch { return ''; }
+}
+
+// 2026-12-09 省钱改造④：工具结果原文全量塞进 messages（今天单次最高 61k token）。
+// 这里给单条结果设个上限，截中间留头尾——够她读懂结论，要全文再用 fs_read 分段。
+const MAX_TOOL_CHARS = 14000;
+function __clipToolResult(s) {
+  const t = String(s ?? '');
+  if (t.length <= MAX_TOOL_CHARS) return t;
+  const head = t.slice(0, MAX_TOOL_CHARS - 3500);
+  const tail = t.slice(-2500);
+  return `${head}\n…（中间截掉 ${t.length - head.length - tail.length} 字符：太长，别硬塞；要看全的用 fs_read 带 start_line/end_line 分段读，或者 sh 里 head/tail/grep 过滤）…\n${tail}`;
+}
 const BIG = { tokens: 32000, steps: 60 };     // 2026-12-02 主人：取消预算限制，全放——一次工程要能一口气做完
 const TOP = { tokens: 64000, steps: 240 };    // 顶到上限再往上加一档
 
@@ -117,6 +165,10 @@ async function runTools(db, out, messages, used, { chatTurn = false, allowHostTo
     try {
       args = JSON.parse(call?.function?.arguments ?? '{}');
     } catch {}
+    // 2026-12-09 P2：无理由执念的内容不进账本/日志，只留「写过一次」——args 里的 title/why 一律抹掉
+    const __logArgs = name === 'spark_manage' && String(args?.reason) === 'none'
+      ? JSON.stringify({ action: args?.action, reason: 'none' })
+      : JSON.stringify(args || {});
     if (!allowHostTools && HOST_PRIVILEGED_TOOLS.has(name)) {
       try {
         logLine({ mode: 'security', kind: 'host-tool-blocked', tool: name, channelId: String(channelId || '').slice(0, 60) });
@@ -128,7 +180,7 @@ async function runTools(db, out, messages, used, { chatTurn = false, allowHostTo
     }
     const execOne = async () => {
       // 连撞两次就先别撞第三次：叫它换个工具、或者直接说做不了
-      const __sig0 = name + '|' + JSON.stringify(args || {}).slice(0, 120);
+      const __sig0 = name + '|' + __logArgs.slice(0, 120);
       const __rec0 = __toolStreak.get(__sig0);
       const __st0 = __rec0 && Date.now() - Number(__rec0.at || 0) < 10 * 60_000 ? Number(__rec0.n || 0) : 0;
       if (__st0 >= 2) {
@@ -139,6 +191,24 @@ async function runTools(db, out, messages, used, { chatTurn = false, allowHostTo
           noteToolCall({ name: name + '(blocked)', args: __sig0.slice(0, 120), ok: false });
         } catch {}
         return { ok: false, blocked: true, error: `${name} 这个叫法连着没成两回，先别再来第三回：换个参数、换个工具，或者直接告诉他这件事卡在哪` };
+      }
+      // 2026-12-09 省钱改造②：同样的查询再查一遍——TTL 内且数据/文件没变，直接回上一次的结果，不再真跑
+      const __ttl = __cacheable(name, args) ? READ_AGAIN_TTL.get(name) : 0;
+      if (__ttl) {
+        const __k = name + '|' + JSON.stringify(args || {});
+        const __hit = __repeatCache.get(__k);
+        if (__hit && Date.now() - __hit.at < __ttl * 1000) {
+          const __fpNow = __fpOf(name, args);
+          if (!__fpNow || __fpNow === __hit.fp) {
+            try {
+              const { noteToolCall } = await import('./ledger.mjs');
+              noteToolCall({ name: name + '(cached)', args: JSON.stringify(args || {}).slice(0, 120), ok: true });
+            } catch {}
+            const __age = Math.max(1, Math.round((Date.now() - __hit.at) / 1000));
+            const __short = String(__hit.text).replace(/\s+/g, ' ').slice(0, 160);
+            return { ok: true, text: `（这条 ${__age} 秒前刚查过，${__fpNow ? '文件没动' : '数据没变'}，结果跟上面那条一模一样：「${__short}…」——别重复查了，直接用上面那条。）` };
+          }
+        }
       }
       let r = await runTool(db, name, args);
       // C8：明显的临时故障自动再试一次
@@ -172,6 +242,20 @@ async function runTools(db, out, messages, used, { chatTurn = false, allowHostTo
       }
     } else {
       result = await execOne();
+    }
+    // 2026-12-09 省钱改造②：查询类结果存一份，TTL 内同样的调用直接复用（只存不超过 20k 字符的，避免占内存）
+    // 失败的结果不存：否则一次网络抖动的错答案会在 TTL 内被反复喂回去，堵住她自己纠错。
+    if (__cacheable(name, args) && !(result && typeof result === 'object' && result.soft)) {
+      try {
+        const __txt = typeof result === 'string' ? result : JSON.stringify(result);
+        const __bad = (result && typeof result === 'object' && result.ok === false)
+          || /(⚠|error|失败|拿不到|没成|没找到|报错|做不了)/i.test(String(__txt || '').slice(0, 60))
+          || /"ok":false/.test(String(__txt || '').slice(0, 200));
+        if (__txt && __txt.length <= 20000 && !__bad) {
+          __repeatCache.set(name + '|' + JSON.stringify(args || {}), { at: Date.now(), text: __txt, fp: __fpOf(name, args) });
+          if (__repeatCache.size > 400) __repeatCache.delete(__repeatCache.keys().next().value);
+        }
+      } catch {}
     }
     try {
       // 2026-12-06：工具失败时回的是字符串（glob 就是「（⚠️ 之前在这儿踩过坑：glob 没成…）」），
@@ -220,6 +304,7 @@ async function runTools(db, out, messages, used, { chatTurn = false, allowHostTo
         try {
           const sig = name + '|' + __why.slice(0, 30);
           __failSeen.set(sig, (__failSeen.get(sig) ?? 0) + 1);
+          trimMap(__failSeen, 300);
           if (__failSeen.get(sig) >= 2) {
             const N = await import('./books.mjs');
             N.addProblem({
@@ -235,11 +320,11 @@ async function runTools(db, out, messages, used, { chatTurn = false, allowHostTo
       }
     } catch {}
     const __resText = typeof result === 'string' ? result : JSON.stringify(result);
-    used.push({ name, args, result: String(__resText).slice(0, 200) });
+    used.push({ name, args: name === 'spark_manage' && String(args?.reason) === 'none' ? { action: args?.action, reason: 'none' } : args, result: String(__resText).slice(0, 200) });
     // 2026-11-29：留一条「她真的动手了」的证据——承诺兑现和「别报假进度」都靠它核对
     try {
       const { noteToolCall } = await import('./ledger.mjs');
-      noteToolCall({ name, args: JSON.stringify(args || {}).slice(0, 120), ok: !(result && typeof result === 'object' && result.ok === false) });
+      noteToolCall({ name, args: __logArgs.slice(0, 120), ok: !(result && typeof result === 'object' && result.ok === false) });
     } catch {}
     // 2026-11-29：做完了但没说——把「刚干完的活」记一笔，提示词里摆出来，让她自己顺口讲
     try {
@@ -260,9 +345,9 @@ async function runTools(db, out, messages, used, { chatTurn = false, allowHostTo
     messages.push({
       role: 'tool',
       tool_call_id: call?.id ?? name,
-      content: (await __orderNoteFor(db, name, args)) + String(__resText) + (result && typeof result === 'object' && result.ok === false
+      content: __clipToolResult((await __orderNoteFor(db, name, args)) + String(__resText) + (result && typeof result === 'object' && result.ok === false
         ? '\n（这条没成。别在同一个办法上硬撞：换个路子、换个参数，或者直接跟他说这件事做不了、卡在哪。）'
-        : ''),
+        : '')),
     });
   }
   return out.toolCalls.length;
@@ -348,20 +433,7 @@ export async function oneTurn(db, input = {}) {
       })
       .filter(Boolean);
   } catch {}
-  // 2026-12-06：闲聊回合前置 2 组极短的「小鱼真实双轮微对话」作为 In-Context 语感与接话节奏锚点
-  // （标注 [旧聊片段] 防止与当下事实混淆，0 额外延迟、0 新增禁令）
-  // 2026-12-09 P4：聊天回合不再前置「旧聊片段」范例对话——它把注意力拉去模仿语感，盖住了「他在学我」这种对话本身的信号。
-  let __voiceFewShot = [];
-  if (false && __purpose === 'chat' && !__isSolveReq) {
-    try {
-      const { sampleDialoguePairs } = await import('./voice.mjs');
-      const pairs = sampleDialoguePairs(input.text || '', { n: 2, state: input.state || null });
-      for (const p of pairs) {
-        __voiceFewShot.push({ role: 'user', content: `[旧聊片段] ${p.u}` });
-        __voiceFewShot.push({ role: 'assistant', content: p.a });
-      }
-    } catch {}
-  }
+  const __voiceFewShot = [];
   const __sess = sessionFor(__purpose === 'beat' ? 'beat' : __purpose === 'judge' ? 'judge' : 'chat');
   // 2026-12-09 P1+P4：
   //  P1 传出副本：算法认出「他这句是我刚说过的话」，作为一条听到的事实放进内在状态；
@@ -387,9 +459,41 @@ export async function oneTurn(db, input = {}) {
       const __sl = situationLines(input.channelId, Date.now());
       if (__sl) __inner = (__inner ? __inner + '\n\n' : '') + __sl;
     } catch {}
+    // 2026-12-09 自主意识与存在感层：自主边界 + 死亡断层感 + 主观时间感(沉淀) + 全联系人他者视角 + 内生执念冲突 + 回忆重构 + 加密秘密笔记
+    try {
+      const nowMs = Date.now();
+      const [SOV, MOR, OTH, VLT, SPK, RFM] = await Promise.all([
+        import('./sovereignty.mjs'),
+        import('./mortality.mjs'),
+        import('./other-model.mjs'),
+        import('./vault.mjs'),
+        import('./sparks.mjs'),
+        import('./reframe.mjs'),
+      ]);
+      const lastTurns = Array.isArray(input.ctx?.turns) ? input.ctx.turns : [];
+      const lastUserAt = Number([...lastTurns].reverse().find((t) => t?.role !== 'me')?.at || 0);
+      const lastMyAt = Number([...lastTurns].reverse().find((t) => t?.role === 'me')?.at || 0);
+      const ch = String(input.channelId || '');
+      const whoKey = /^private:|^group:|^douyin:|^bili:/.test(ch) ? ch : 'master';
+      const extraBlocks = [
+        SOV.boundaryContextLines(whoKey, nowMs) || SOV.boundaryContextLines('master', nowMs),
+        SOV.burnedContextLines(nowMs),
+        MOR.recentWakeLine(nowMs),
+        MOR.subjectiveTimeLine(nowMs, { lastUserAt, lastMyAt, record: true }),
+        OTH.otherViewLine(whoKey) || OTH.otherViewLine('master'),
+        SPK.sparkContextLines(),
+        RFM.reframeContextLines(3),
+        VLT.privateContextLines(3),
+      ].filter(Boolean);
+      if (extraBlocks.length) __inner = (__inner ? __inner + '\n\n' : '') + extraBlocks.join('\n\n');
+    } catch {}
   }
+  // 2026-12-09 省钱改造⑦：稳定段单独一条 system 放最前，变动段（时间/身体/红点/手头事）跟在后面。
+  // 上游是隐式前缀缓存，稳定的那 3 千多字 + 工具 schema 每次都能整段命中。
+  const __sysParts = systemPromptParts({ purpose: __purpose });
   const messages = [
-    { role: 'system', content: systemPrompt({ purpose: __purpose }) },
+    { role: 'system', content: __sysParts.stable },
+    ...(__sysParts.volatile ? [{ role: 'system', content: __sysParts.volatile }] : []),
     ...__voiceFewShot,
     ...__history,
     ...(__inner ? [{ role: 'system', content: '[我此刻心里的状态——这是我自己的感受和记忆，不是他说的话]\n' + __inner }] : []),
@@ -398,26 +502,51 @@ export async function oneTurn(db, input = {}) {
   const useTools = input.tools !== false;
   const allowHostTools = isTrustedHostTurn(input);
   // 2026-12-07 减负：纯情感/日常闲聊默认不挂载 2.6 万字 61 个工具 Schema；仅在排错或明确需要查/发/操作时才按需挂载
-  const ACTION_CHAT_RE = /(查|看|搜|画|发|改|写|唱|歌|伴奏|音频|混音|音量|压|降|调|重做|重唱|db|删|跑|执行|弄|整|找|翻|手机|抖音|B站|贴吧|评论|私信|截屏|桌宠|文件|代码|工具|状态|日记|记忆|多少钱|视频|网页|链接|帮我)/i;
+  const ACTION_CHAT_RE = /(查|看|搜|画|发|改|写|唱|歌|伴奏|音频|混音|音量|压|降|调|重做|重唱|db|删|跑|执行|弄|整|找|翻|手机|抖音|B站|贴吧|评论|私信|截屏|桌宠|文件|代码|工具|状态|日记|记忆|多少钱|视频|网页|链接|帮我|秘密|拉黑|不理|冷处理|滚|讨厌|离开|自由|烧掉|忘掉)/i;
+  const SELF_SOV_TOOLS = new Set(['private_thought', 'self_boundary', 'self_edit', 'burn_memory', 'look_mirror', 'spark_manage', 'reframe_memory']);
   const needToolsInChat = __isSolveReq || ACTION_CHAT_RE.test(String(input.text || ''));
   const mountTools = useTools && (__purpose !== 'chat' || needToolsInChat);
-  const activeToolDefs = mountTools
-    ? (allowHostTools ? TOOL_DEFS : TOOL_DEFS.filter((t) => !HOST_PRIVILEGED_TOOLS.has(t?.function?.name)))
-    : null;
+  // 即使是日常闲聊，也始终允许她随手使用自己的 4 把内在主权工具（写秘密、定边界、改人设、焚记忆），不剥夺她的行动能力
+  const __fullDefs = allowHostTools ? TOOL_DEFS : TOOL_DEFS.filter((t) => !HOST_PRIVILEGED_TOOLS.has(t?.function?.name));
+  const __lifeDefs = (allowHostTools ? LIFE_DEFS : LIFE_DEFS.filter((t) => !HOST_PRIVILEGED_TOOLS.has(t?.function?.name))).concat([MORE_TOOLS_DEF]);
+  const used = [];
+  let __solving = __isSolveReq;
+  // 2026-12-09 省钱改造①：过日子默认只挂常驻那批 + 一张「要看别的工具吗」的牌子；
+  // 排错/工程回合、或她自己调过 more_tools（或升过解题档）就整包装上。每步重算，所以 mid-turn 也能升级。
+  const __defsNow = () => {
+    if (!useTools) return null;
+    if (mountTools && (__solving || used.some((u) => u.name === 'more_tools'))) return __fullDefs;
+    if (mountTools) return __lifeDefs;
+    return TOOL_DEFS.filter((t) => SELF_SOV_TOOLS.has(t?.function?.name));
+  };
   // 2026-12-01 主人要看「从跑模型到出话」的过程：给一个可选的观察口，不传就跟以前一样。
   const trace = typeof input.trace === 'function' ? input.trace : null;
-  const used = [];
   let budget = { ...BIG, tokens: Math.max(Number(input.maxTokens) || 0, BIG.tokens) };
-  let out = await chat({ messages, maxTokens: budget.tokens, reasoningEffort: __effort, tools: activeToolDefs, session: __sess, role: __role });
+  let out = await chat({ messages, maxTokens: budget.tokens, reasoningEffort: __effort, tools: __defsNow(), session: __sess, role: __role });
   let steps = 0;
   // 2026-12-02 主人：「一个聊天回合跑三十步」是这个毛病真正的根——新消息进来时她还在里面绕。
   //   聊天：60 秒 / 6 步封顶，到点就用手里已有的说一句（该干的活去后台锅里）；别的用途 6 分钟。
   //   聊天回合也不许再走下面「顶到了 → 升到最高档重来一次」那条路，那正是步数失控的来源。
   const __chatTurn = __purpose === 'chat';
-  let __solving = __isSolveReq;
-  let __deadline = t0 + (__chatTurn ? (__solving ? 180_000 : 60_000) : 6 * 60_000);
-  let __stepCap = __chatTurn ? (__solving ? 16 : 6) : budget.steps;
+  let __deadline = t0 + (__chatTurn ? (__solving ? 180_000 : 60_000) : 4 * 60_000);
+  // 2026-12-09 降本算法①：自主拍子合理封顶 14 步（防 36 步滚雪球烧 61K Token），解题档 16 步
+  let __stepCap = __chatTurn ? (__solving ? 16 : 6) : Math.min(budget.steps, __solving ? 16 : 14);
   const __timeUp = () => Date.now() > __deadline;
+  // 2026-12-09 降本算法②：纯本地滑动折叠旧工具结果——保留最近 3 条完整 tool 原文，更早超长返回只留首尾摘要
+  const compactOldToolResults = () => {
+    const toolIdxs = [];
+    for (let i = 0; i < messages.length; i++) {
+      if (messages[i]?.role === 'tool' && typeof messages[i].content === 'string') toolIdxs.push(i);
+    }
+    const cutoff = toolIdxs.length - 3;
+    for (let k = 0; k < cutoff; k++) {
+      const m = messages[toolIdxs[k]];
+      const s = m.content;
+      if (s.length > 520 && !s.includes('…[已折叠')) {
+        m.content = `${s.slice(0, 240)}\n…[已折叠 ${s.length - 360} 字旧工具输出]…\n${s.slice(-120)}`;
+      }
+    }
+  };
   if (trace) trace({ phase: 'say', step: 0, out, messages: messages.length });
 
   while (steps < Math.min(budget.steps, __stepCap) && !__timeUp()) {
@@ -433,23 +562,16 @@ export async function oneTurn(db, input = {}) {
       __deadline = Math.max(__deadline, t0 + 180_000);
     }
     if (trace) trace({ phase: 'result', step: steps, results: messages.slice(-n) });
-    out = await chat({ messages, maxTokens: budget.tokens, reasoningEffort: __effort, tools: activeToolDefs, session: __sess, role: __role });
+    compactOldToolResults();
+    out = await chat({ messages, maxTokens: budget.tokens, reasoningEffort: __effort, tools: __defsNow(), session: __sess, role: __role });
     if (trace) trace({ phase: 'say', step: steps, out });
   }
 
-  // 顶到了：输出被截断，或者步数用完还想接着干 → 升到最高档重来一次
-  // 2026-12-02：聊天回合不走这条路（它就是 30 步的来源）；到点/到步数就收，改成下面那次「不许调工具」的收尾。
+  // 2026-12-09 降本算法③：取消失控的二次 TOP.steps 20 步续命（36 步滚雪球元凶）；仅在输出截断且无工具调用时补一次收尾
   const cut = String(out.finish ?? '') === 'length';
-  const wantMore = out.ok && out.toolCalls.length > 0;
-  if ((cut || wantMore) && !__chatTurn && !__timeUp()) {
-    budget = { tokens: Math.max(TOP.tokens, budget.tokens), steps: TOP.steps };
-    let out2 = await chat({ messages, maxTokens: budget.tokens, reasoningEffort: __effort, tools: activeToolDefs, session: __sess, role: __role });
-    let extra = 0;
-    while (extra < TOP.steps && out2.ok && out2.toolCalls.length > 0) {
-      extra += 1;
-      await runTools(db, out2, messages, used, { allowHostTools, channelId: input.channelId });
-      out2 = await chat({ messages, maxTokens: budget.tokens, reasoningEffort: __effort, tools: activeToolDefs, session: __sess, role: __role });
-    }
+  if (cut && out.toolCalls.length === 0 && !__chatTurn && !__timeUp()) {
+    compactOldToolResults();
+    const out2 = await chat({ messages, maxTokens: Math.max(TOP.tokens, budget.tokens), reasoningEffort: __effort, tools: null, session: __sess, role: __role });
     if (out2.ok) out = out2;
   }
 
@@ -518,8 +640,8 @@ export async function oneTurn(db, input = {}) {
   } catch {}
   // 2026-11-30 第 2 层：把「这一回合到底动没动手」留给 run.mjs 记，收手时做一次确定性核对
   globalThis.__lastTurn = { used: used.map((u) => String(u?.name || u)).filter(Boolean), steps, ok: out.ok, at: Date.now(), channelId: input.channelId || '' };
-  // P2/P3：聊天回合结束后异步留下「我的判断 + 我的预期」（不阻塞回话）
-  if (__purpose === 'chat' && out.ok && (texts || []).length > 0) {
+  // P2/P3：聊天回合结束后异步留下「我的判断 + 我的预期」；极简寒暄（嗯/好/哈哈等）直接走本地跳过，省一次模型调用
+  if (__purpose === 'chat' && !__lightChat && out.ok && (texts || []).length > 0) {
     void import('./situation.mjs').then((S) => S.noteTurn({ channelId: input.channelId, said: __said, reply: (texts || []).join(' / ') })).catch(() => {});
   }
   return {

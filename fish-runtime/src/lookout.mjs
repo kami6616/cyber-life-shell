@@ -14,6 +14,45 @@ function save(d) {
   try { mkdirSync(DIR, { recursive: true }); const t = FILE + '.tmp'; writeFileSync(t, JSON.stringify(d, null, 1), 'utf8'); renameSync(t, FILE); } catch {}
 }
 
+/** 图片/表情评论没有正文，给个占位，不然信箱里只剩一个空引号，她没法判断要不要回 */
+function commentBody(x = {}) {
+  const t = String(x.text ?? '').trim();
+  if (t) return t;
+  if (x.sticker) return '[表情]';
+  if (Array.isArray(x.images) && x.images.length) return '[图片]';
+  return '[空]';
+}
+
+/**
+ * 从一页评论里挑出「还没见过、而且是这轮之后新出现的」。
+ * 2026-12-09 改：
+ *  - 以前要等 total 变大才收，删评论/回复会让总数不动甚至变小，新评论就漏了；
+ *  - 以前 .slice(0,3)，热评一多就只收三条，剩下的永远进不了信箱；
+ *  - 现在纯按 cid 游标，老评论只补游标、不吵她（since 之前的一律记为已见）。
+ * @returns {{rows: Array, seen: Set<string>, fresh: number, old: number}}
+ */
+export function pickFreshComments({ rows = [], replies = [], seen = new Set(), since = 0, awemeId = '', cap = 60, now = Date.now() } = {}) {
+  const out = [];
+  let old = 0;
+  const tooOld = (at) => Number(since) > 0 && Number(at) > 0 && Number(at) < Number(since) - 60_000;
+  const push = (x, cid, parent = '') => {
+    if (!cid || seen.has(cid)) return;
+    seen.add(cid);
+    if (tooOld(x?.at)) { old += 1; return; }        // 部署前的老评论：只进游标，不塞信箱
+    if (out.length >= cap) return;
+    out.push({
+      kind: 'comment',
+      from: '抖音·' + (x?.author || '有人'),
+      text: commentBody(x).slice(0, 200),
+      meta: { awemeId: String(awemeId), cid, ...(parent ? { parent: String(parent) } : {}), at: Number(x?.at || 0) },
+      dedupeKey: 'comment|' + cid,
+    });
+  };
+  for (const x of rows) push(x, String(x?.cid ?? ''));
+  for (const x of rows) for (const rp of (Array.isArray(x?.replies) ? x.replies : [])) push(rp, String(rp?.cid ?? ''), String(x?.cid ?? ''));
+  return { rows: out, seen, fresh: out.length, old, now };
+}
+
 async function douyinOnce(s, log) {
   const W = await import('./douyin-web.mjs');
   const DH = await import('./vendor/douyin-http.js');
@@ -39,23 +78,23 @@ async function douyinOnce(s, log) {
   const works = Array.isArray(wr) ? wr : (wr?.list || []);
   const seen = new Set(before.commentSeen || []);
   const totals = { ...(before.works || {}) };
+  const since = Number(before.at || 0);
   const cli = new DH.DouyinHttp({ log: () => {} });
   let harvested = 0;
+  let freshCount = 0;
+  let oldCount = 0;
   for (const w of works) {
     const id = String(w.id || '');
     if (!id) continue;
     try {
-      const r = await cli.commentsDeep(id, { pages: 1 });
+      // pages:1 + withReplies:false —— 哨兵只负责「有没有新的」，正文细节留给她真要回的时候再抓
+      const r = await cli.commentsDeep(id, { pages: 1, withReplies: false });
       const total = Number(r?.total) || 0;
-      const prev = Number(totals[id] || 0);
-      if (prev && total > prev) {
-        const fresh = (r.list || []).filter((x) => x.cid && !seen.has(String(x.cid))).slice(0, 3);
-        for (const x of fresh) {
-          MB.put({ kind: 'comment', from: `抖音·${x.author || '有人'}`, text: String(x.text || '').slice(0, 200), meta: { awemeId: id, cid: String(x.cid) } });
-          seen.add(String(x.cid));
-        }
-      }
-      // 2026-12-05：评论区真人说的话全收进语库（不只收新增的那三条）
+      const picked = pickFreshComments({ rows: Array.isArray(r?.list) ? r.list : [], seen, since, awemeId: id, cap: 60 });
+      for (const it of picked.rows) MB.put(it);
+      freshCount += picked.fresh;
+      oldCount += picked.old;
+      // 2026-12-05：评论区真人说的话全收进语库（不只收新评论）
       try {
         const got = await HV.harvestComments(db, SP, r?.list || [], { platform: 'douyin', where: `douyin:${id}`, cap: 150 });
         harvested += got.added;
@@ -65,8 +104,10 @@ async function douyinOnce(s, log) {
   }
   try { db.close(); } catch {}
   if (harvested) log(`[语库] 抖音评论区收了 ${harvested} 句人话`);
-  s.douyin = { at: Date.now(), fans, likes, works: totals, commentSeen: [...seen].slice(-200) };
-  return { ok: true, fans, likes };
+  if (freshCount || oldCount) log(`[评论] 新收 ${freshCount} 条${oldCount ? `，老评论补游标 ${oldCount} 条` : ''}`);
+  // 游标放宽到 1200：以前只记 200 个 cid，作品一多就滚掉，老评论会被当成新评论反复塞
+  s.douyin = { at: Date.now(), fans, likes, works: totals, commentSeen: [...seen].slice(-1200) };
+  return { ok: true, fans, likes, freshComments: freshCount };
 }
 
 async function biliOnce(s, log) {

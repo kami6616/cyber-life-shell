@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 /**
  * 好奇（curiosity）——2026-12-05
  *
@@ -22,7 +24,7 @@ const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeU
 import fs from 'node:fs';
 import path from 'node:path';
 
-const RT = __CYBER_RT;
+const RT = `${__CYBER_RT}`;
 const FILE = path.join(RT, 'state', 'curiosity.json');
 const DAILY = 2; // 每天至少去两个陌生领域
 const PER_DOMAIN = 2; // 每个领域抓几条材料（2 条够看，多了烧钱）

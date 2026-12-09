@@ -1,11 +1,13 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 主动找「聊过的人」说句话：只认她自己真的聊过的人（behavior_log 里的 private:<uid>），
 // 不碰陌生人；一天最多三条；发出去记账。
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const NOTES = (__CYBER_RT + '/notes');
+const NOTES = `${__CYBER_RT}/notes`;
 // 12-01 主人发话：把「刚找过人隔六小时」这道闸拆了。只留一天条数上限，
 // 想找谁当场就能找；判断该不该说，我自己负责。
 export const DM = { days: 30, perDay: 12, maxChars: 120, minGapHours: 0 };

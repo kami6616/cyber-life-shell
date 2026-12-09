@@ -1,12 +1,14 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 零花钱（2026-12-01 主人定的）
 // 规则：一天 12 块；一小时最多 3 块；23:00–08:00 花按双倍记（峰谷价）。
 // 关键：钱不是按「轮」扣，是按「件」扣——她自己想干的那件事多少钱，写在价目表上。
 // 回人消息、回评论、被人叫去干的活，都不在她的零花钱里，不扣。
 import fs from 'node:fs';
 
-const FILE = (__CYBER_RT + '/state/wallet.json');
+const FILE = `${__CYBER_RT}/state/wallet.json`;
 
 export const BUDGET = {
   day: 15,
@@ -71,7 +73,7 @@ function read() {
 }
 
 function write(w) {
-  try { fs.mkdirSync((__CYBER_RT + '/state'), { recursive: true }); } catch {}
+  try { fs.mkdirSync(`${__CYBER_RT}/state`, { recursive: true }); } catch {}
   try { fs.writeFileSync(FILE, JSON.stringify(w, null, 2), 'utf8'); } catch {}
 }
 
@@ -165,7 +167,7 @@ const TOOL_KIND = {
  * 2026-12-01 主人：「堵法就一条——每拍收手时用 ledger 对账，按实际补扣或多退」。
  * 她报的是「想干什么」（pick.kind），账本记的是「实际调了什么工具」；两边对不上就按实际改。
  */
-export function reconcile({ chargedKind = '', since = 0, now = Date.now(), logFile = (__CYBER_RT + '/state/ledger.jsonl') } = {}) {
+export function reconcile({ chargedKind = '', since = 0, now = Date.now(), logFile = `${__CYBER_RT}/state/ledger.jsonl` } = {}) {
   let rows = [];
   try {
     rows = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);

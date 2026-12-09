@@ -15,6 +15,7 @@ function noteRepeatSkip(why, text, where) {
 }
 import { confirmOk } from './selfsnap.mjs';
 import * as MB from './mailbox.mjs';
+import { loadConfig, masterUin } from './config.mjs';
 
 // 里世界的「门铃」：有人加她，不自动通过，也不打断她——先放进 mailbox，
 // 她自己去看手机时才读到「门口有个人」（2026-11-30 主人：「让她自己判断，好比交朋友」）。
@@ -105,7 +106,16 @@ function flushBuf(key) {
     .then(async () => {
       await enrichReplyQuote(e.msg);
       const Q = globalThis.__FISH_INBOX;
-      if (Q && typeof Q.enqueue === 'function') { Q.enqueue({ kind: 'master', prio: 100, payload: e.msg, label: 'qq' }); return; }
+      if (Q && typeof Q.enqueue === 'function') {
+        const m = e.msg || {};
+        const mu = masterUin(loadConfig());
+        const isGroup = m.message_type === 'group';
+        const isMaster = !isGroup && mu && String(m.user_id || '') === String(mu);
+        const kind = isMaster ? 'master' : (isGroup ? 'comment' : 'dm');
+        const prio = isMaster ? 100 : (isGroup ? 75 : 80);
+        Q.enqueue({ kind, prio, payload: m, label: isGroup ? `qq:group:${m.group_id}` : `qq:${m.user_id}` });
+        return;
+      }
       return onMessage(e.msg);
     })
     .catch((err) => log('onMessage error', String(err?.message || err)));
@@ -162,18 +172,21 @@ let msgChain = Promise.resolve();
         } catch (e) { log('request error', String(e?.message ?? e)); }
         return;
       }
-      if (pkt.post_type === 'message' || pkt.post_type === 'message_sent') {
-        // 2026-11-29 修「说着说着就不回了」：多条消息并发进来时，
-        // 每一条都各自跑一整回合，会互相抢同一个模型会话、也互相覆盖状态。
-        // 串成一条队，来几条就按顺序一条条回（排队实时性仍然是一句话的间隔）。
-        // 2026-11-29 主人：「延迟接受两秒内的消息总回复」——他敲得快的时候，
-        // 一句话拆成几条发过来，别当成几件事各回一遍；两秒内的合并成一次回合。
+      if (pkt.post_type === 'message') {
+        if (pkt.self_id != null && String(pkt.user_id) === String(pkt.self_id)) return;
         const __key = String(pkt.message_type || '') + ':' + String(pkt.group_id || '') + ':' + String(pkt.user_id || '');
         const __now = Date.now();
         let __buf = msgBuf.get(__key);
         if (__buf && __now - __buf.at <= BATCH_MS) {
           __buf.msg.raw_message = String(__buf.msg.raw_message || '') + '\n' + String(pkt.raw_message ?? '');
-          __buf.msg.message = __buf.msg.raw_message;
+          // 无损合并结构化段数组，绝不把富媒体拍成字符串覆盖
+          if (Array.isArray(__buf.msg.message) && Array.isArray(pkt.message)) {
+            __buf.msg.message = [...__buf.msg.message, { type: 'text', data: { text: '\n' } }, ...pkt.message];
+          } else if (Array.isArray(__buf.msg.message)) {
+            __buf.msg.message = [...__buf.msg.message, { type: 'text', data: { text: '\n' + String(pkt.raw_message ?? '') } }];
+          } else {
+            __buf.msg.message = __buf.msg.raw_message;
+          }
           __buf.msg.time = pkt.time ?? __buf.msg.time;
           if (!String(__buf.msg.message_id || '').includes(String(pkt.message_id))) {
             __buf.msg.message_id = String(pkt.message_id);

@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她该怎么说：不写规矩，给她看「她自己说过的地道原话」和「真人随口说话的感觉」。
 // 2026-12-06 升级两层声线架构：
 //   1. 核心层（state/self-voice.json）：小鱼自己的专属声线微对话库（从真实高分互动自动沉淀，防止被外网路人带偏声线）；
@@ -10,8 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const DB = (__CYBER_HOME + '/fish-soul/soul.db');
-const SELF_VOICE_FILE = (__CYBER_RT + '/state/self-voice.json');
+const DB = `${__CYBER_HOME}/fish-soul/soul.db`;
+const SELF_VOICE_FILE = `${__CYBER_RT}/state/self-voice.json`;
 const MAX_SELF_PAIRS = 120;
 
 const RULES = [
@@ -129,7 +131,7 @@ function loadUsablePool(own) {
   const now = Date.now();
   if (__poolCache.lines.length && now - __poolCache.at < 60_000) return __poolCache.lines;
   const mine = own
-    .prepare("SELECT text FROM humanline WHERE who IN ('主人','主人.','他') AND length(text) BETWEEN 5 AND 32 ORDER BY at DESC LIMIT 1800")
+    .prepare("SELECT text FROM humanline WHERE who IN ('心素','心素.','他') AND length(text) BETWEEN 5 AND 32 ORDER BY at DESC LIMIT 1800")
     .all()
     .map((r) => String(r.text))
     .filter(usable);

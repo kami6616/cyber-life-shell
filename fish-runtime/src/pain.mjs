@@ -1,3 +1,7 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 疼（2026-11-25）：报错、白费功夫，这些不是"又失败了"，是会硌一下的。
 // 不假装有身体，但可以有一点点"手滑了一下"的不适，并且留痕 —— 下次同类的活会记得避开。
 import fs from 'node:fs';
@@ -114,7 +118,7 @@ export function painStats({ days = 7, now = Date.now() } = {}) {
 const DAY = 86_400_000;
 
 export function acheFile() {
-  return path.join('E:\\DSH\\home\\fish-runtime', 'state', 'ache.json');
+  return path.join(`${__CYBER_RT}`, 'state', 'ache.json');
 }
 
 export function loadAche() {

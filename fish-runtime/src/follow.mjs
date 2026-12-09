@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 连续视听 · 跟一个人 / 盯一件事
 // - 跟一个 UP：记下他是谁，之后每次拍到这拍就去他主页挑一条没看过的
 // - 盯一件事：一句话挂在 state.focus 里，注入提示词，想事情的时候先想它
@@ -7,9 +9,9 @@ import { readFileSync, existsSync, appendFileSync, mkdirSync } from 'node:fs';
 import { dayKey } from './daykey.mjs';
 import { join } from 'node:path';
 
-const RT = __CYBER_RT;
+const RT = `${__CYBER_RT}`;
 const NOTES = join(RT, 'notes');
-const SOUL_LIB = 'file:///<CYBER_HOME>/fish-runtime/src/vendor';
+const SOUL_LIB = 'file:///${__CYBER_RT}/src/vendor';
 const B64 = (s) => Buffer.from(String(s), 'utf8').toString('base64');
 const DM = {
   dm_img_list: '[]',

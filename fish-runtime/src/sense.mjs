@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { RUNTIME_ROOT } from './root.mjs';
+import { dayStr, hhmm, readJson, writeJsonAtomic } from './io.mjs';
 
 const STATE_DIR = path.join(RUNTIME_ROOT, 'state');
 const SENSE_FILE = path.join(STATE_DIR, 'sense.json');
@@ -18,34 +19,6 @@ const DEFAULT_MISSING_ORGANS = [
   { id: 'mobile-life', name: '手机/线下生活感知', why: '看不到你出门、微信或线下发生了什么，只能从作息和聊天推断' },
   { id: 'pro-gui', name: '跨软件精细操控（剪辑/建模等）', why: '缺少直接操作专业桌面软件内部时间轴与画布的手脚' },
 ];
-
-function dayStr(ts = Date.now()) {
-  const d = new Date(ts);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-function hhmm(ts) {
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-function readJson(file, fallback) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(file, data) {
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-    fs.renameSync(tmp, file);
-  } catch {}
-}
 
 export function loadSense() {
   return readJson(SENSE_FILE, {
@@ -66,7 +39,7 @@ export function loadSense() {
 
 function saveSense(s) {
   s.updatedAt = Date.now();
-  writeJson(SENSE_FILE, s);
+  try { writeJsonAtomic(SENSE_FILE, s, 2); } catch {}
 }
 
 /** 分类当前前台窗口/进程在做什么（只看类别与极简标题，绝不记录密码或敏感正文） */
@@ -75,10 +48,14 @@ function classifyActivity(proc = '', title = '') {
   const t = String(title || '').toLowerCase();
   if (!p && !t) return { kind: 'idle', label: '电脑空着/挂机' };
   if (/lockapp|logonui|screensaver/.test(p)) return { kind: 'idle', label: '锁屏离开中' };
+  // 游戏平台启动器/辅助进程不是在打游戏（修复 steamwebhelper 误报「在打游戏」）
+  if (/^(steam|steamwebhelper|steamservice|epicgameslauncher|wegame|battlenet|battle\.net|riotclient|ubisoftconnect|eadesktop)/.test(p)) {
+    return { kind: 'launcher', label: '挂着游戏平台' };
+  }
   if (/code|cursor|antigravity|windsurf|idea|pycharm|devenv|windowsterminal|powershell|cmd|wt|node|opencode/.test(p) || /visual studio|github|antigravity|vscode/.test(t)) {
     return { kind: 'coding', label: '在写代码/折腾技术' };
   }
-  if (/apex|cs2|valorant|league|wegame|steam|terraria|minecraft|yuanshen|starrail|game|pcl/.test(p) || /steam|apex|英雄联盟|游戏/.test(t)) {
+  if (/^(r5apex|cs2|valorant|league of legends|terraria|minecraft|javaw|yuanshen|genshinimpact|starrail|eldenring|blackmyth|naraka|pubg|dota2|overwatch|palworld|cyberpunk)/.test(p) || /英雄联盟|原神|崩坏：星穹铁道|黑神话|永劫无间|无畏契约/.test(t)) {
     return { kind: 'gaming', label: '在打游戏' };
   }
   if (/photoshop|premiere|afterfx|jianying|capcut|blender|sketchup|autocad|cad|wps|winword|powerpnt|excel/.test(p) || /剪映|photoshop|设计/.test(t)) {
@@ -117,8 +94,8 @@ function probeForeground() {
         return { proc, title, ...classifyActivity(proc, title) };
       }).filter(Boolean);
       if (!rows.length) return resolve({ proc: '', title: '', kind: 'idle', label: '桌面上没开主要软件' });
-      // 优先挑出高辨识度活动（游戏 > 创作 > 写代码 > 影音 > 社交 > 逛网页）
-      const prio = ['gaming', 'creative', 'coding', 'media', 'social', 'browsing', 'with_me', 'other'];
+      // 优先挑出高辨识度活动；平台启动器 launcher 排在最后，绝不盖过实际工作/聊天窗口
+      const prio = ['gaming', 'creative', 'coding', 'media', 'social', 'browsing', 'with_me', 'other', 'launcher'];
       rows.sort((a, b) => prio.indexOf(a.kind) - prio.indexOf(b.kind));
       const top = rows[0];
       const others = [...new Set(rows.slice(1, 3).map((x) => x.label).filter((l) => l !== top.label && l !== '在忙别的软件'))];

@@ -1,3 +1,7 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她自己的浏览器管家：起、看住、端口变了自动认（不依赖 dsh-douyin-browser-local）
 // 2026-11-30：插件停掉后，抖音的私信/主页/发布/评论全靠这只 Edge。
 import { spawn, execFileSync } from 'node:child_process';
@@ -8,7 +12,7 @@ import { RUNTIME_ROOT } from './root.mjs';
 
 const RT = RUNTIME_ROOT;
 const STATE = path.join(RT, 'state', 'browser.json');
-const PROFILE = decodeURIComponent(new URL('../../fish-soul/douyin-browser/edge', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1');
+const PROFILE = `${__CYBER_HOME}/.dsh/fish-soul/douyin-browser/edge`;
 const AUTH_FLAG = path.join(PROFILE, 'douyin-auth.ok');
 const PORT_DEFAULT = 47890;
 const EDGE_PATHS = [

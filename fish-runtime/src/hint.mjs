@@ -1,12 +1,14 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-11-30 主人要的「暗示 → 中转站 → 后台执行」那条线。
 // 她脑子里只冒出一句人话（「我要睡了」「这件我不做了」），落到这个队列里；
 // 她看不见代码、也不需要知道怎么改状态——搬运和翻译是后台的事。
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = process.env.FISH_RUNTIME_ROOT || __CYBER_RT;
+const ROOT = process.env.FISH_RUNTIME_ROOT || `${__CYBER_RT}`;
 const Q = path.join(ROOT, 'state', 'hints.json');
 const LOG = path.join(ROOT, 'state', 'hints.jsonl');
 

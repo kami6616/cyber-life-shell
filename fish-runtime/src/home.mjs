@@ -1,12 +1,14 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 像小孩问大人：拿不准的事问一声；有风险的事必须问过才做
 import fs from 'node:fs';
 import { dayKey } from './daykey.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const RT = __CYBER_RT;
+const RT = `${__CYBER_RT}`;
 const FILE = path.join(RT, 'state', 'asks.json');
 const LOG_DIR = path.join(RT, 'notes');
 

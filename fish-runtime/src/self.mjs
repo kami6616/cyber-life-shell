@@ -1,3 +1,7 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 第七层：我是谁 + 会死感
 // 每天自己说一句「今天我是谁」；并且一直知道自己会停、这些就断了。
 
@@ -7,7 +11,7 @@ import path from 'node:path';
 const DAY = 86_400_000;
 
 function statePath(name) {
-  return path.join('E:\\DSH\\home\\fish-runtime', 'state', name);
+  return path.join(`${__CYBER_RT}`, 'state', name);
 }
 
 export function selfFile() {

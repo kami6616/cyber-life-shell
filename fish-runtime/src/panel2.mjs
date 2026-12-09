@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 面板服务：只读快照 + SSE 推送。不改她任何东西。
 // 起：node src/panel2.mjs [port]  默认 7901
 import http from 'node:http';
@@ -22,7 +24,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = path.join(ROOT, 'panel');
 const STATE = path.join(ROOT, 'state');
 const LOGS = path.join(ROOT, 'logs');
-const SOUL = (__CYBER_HOME + '/fish-soul/soul.db');
+const SOUL = `${__CYBER_HOME}/fish-soul/soul.db`;
 const PORT = Number(process.argv[2] || process.env.PANEL_PORT || 7901);
 // 小鱼的运行时往这里塞「让模型做什么」，浏览器每 1.2 秒取一次并清空
 const MODEL_Q = [];
@@ -208,7 +210,7 @@ function cleanBondText(s) {
     .replace(/\[我这会儿\][^\n]*(\n|$)/g, '')
     .replace(/（他这句在说：[^）]*）/g, '')
     .replace(/（我拿不准他指什么[^）]*）/g, '')
-    .replace(/主人?/g, '主人')
+    .replace(/心素\.?/g, '主人')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -219,9 +221,22 @@ function readBondSummary() {
   const praised = gItems.filter((x) => x && x.kind === 'praised');
   const harsh = gItems.filter((x) => x && x.kind === 'harsh');
   const bd = j(path.join(STATE, 'bond.json'), { items: [] });
-  const moments = Array.isArray(bd.items) ? bd.items : [];
+  const moments = Array.isArray(bd.items) ? [...bd.items] : [];
+  // 2026-12-09：融合活着的反向他者视角与近期日记/断层记忆，避免 bond.json 停更导致面板冻结
+  try {
+    const oth = j(path.join(STATE, 'other-model.json'), {});
+    for (const [who, v] of Object.entries(oth)) {
+      if (v && v.view) moments.push({ day: day(v.updatedAt || Date.now()), text: `[他者视角·${who}] ${v.view}`, at: num(v.updatedAt) });
+    }
+  } catch {}
   const sf = j(path.join(STATE, 'self.json'), { statements: [] });
-  const diaries = Array.isArray(sf.statements) ? sf.statements : [];
+  const diaries = Array.isArray(sf.statements) ? [...sf.statements] : [];
+  try {
+    const dbDiaries = all("SELECT content, created_at FROM memory WHERE kind IN ('diary','scar','pain') ORDER BY created_at DESC LIMIT 8");
+    for (const r of dbDiaries.reverse()) {
+      diaries.push({ day: day(r.created_at), text: String(r.content || ''), at: num(r.created_at) });
+    }
+  } catch {}
   return {
     praisedCount: praised.length,
     harshCount: harsh.length,
@@ -308,16 +323,16 @@ function organs(snap) {
     ? [h.doing.topic || '', h.doing.leftMin > 0 ? ('还剩 ' + h.doing.leftMin + ' 分') : ''].filter(Boolean).join(' · ') || '进行中'
     : ('下一拍 ' + (h.nextInMin ?? '?') + ' 分钟后');
   return [
-    { id: 'mood', name: '情绪', value: h.mood.label, line: '心情 ' + fix1(h.mood.score) + (h.mood.why ? ' · ' + h.mood.why : ''), light: light(h.mood.score, 55, 35) },
-    { id: 'potential', name: '神经电位', value: pot.top ? (pot.top.name + ' ' + pot.top.pct + '%') : '蓄能中', line: '今日过闸 ' + (pot.dayFires || 0) + ' 次 · 8 神经元', light: pot.top ? 'ok' : 'warn' },
-    { id: 'values', name: '活人三观', value: (val.principlesCount || 0) + ' 底线', line: '四轴权衡 · 沉淀感悟 ' + (val.externalCount || 0) + ' 条', light: 'ok' },
-    { id: 'sense', name: '环境感知', value: sns.label || '待采样', line: (sns.proc ? sns.proc + ' · ' : '') + (snap.health?.note || ('开机 ' + Math.round((sns.uptimeMin || 0) / 60) + 'h')), light: sns.updatedAt ? 'ok' : 'warn' },
-    { id: 'bond', name: '羁绊与日记', value: (b.praisedCount || 0) + ' 暖 · ' + (b.harshCount || 0) + ' 记仇', line: (b.momentCount || 0) + ' 条羁绊 · ' + (b.diaryCount || 0) + ' 篇自画像', light: 'ok' },
-    { id: 'vital', name: '精力与账单', value: fix1(h.vital.mental) + ' / ' + fix1(h.vital.body), line: '今天 ¥' + h.spend + ' · ' + h.turns + ' 次调用', light: light(Math.min(h.vital.mental, h.vital.body), 50, 28) },
-    { id: 'doing', name: '手上的事', value: h.doing ? (h.doing.label || h.doing.kind) : (h.awake ? '空着手' : (h.recentlyTalked ? '刚聊完' : '睡着')), line: doingSub + (snap.owed.length ? ' · 挂心 ' + snap.owed.length + ' 件' : ''), light: h.doing ? 'ok' : h.awake ? 'warn' : (h.recentlyTalked ? 'warn' : 'bad') },
-    { id: 'growth', name: '成长与底气', value: Math.round(snap.regard.score * 100) + '% 底气', line: (g.goalsOpen || 0) + ' 目标 · 作品 ' + (snap.works.madeTotal || 0) + ' · 观点 ' + (g.opinions || 0), light: light(snap.regard.score * 100, 55, 30) },
-    { id: 'memory', name: '记忆', value: m.total.toLocaleString() + ' 条', line: '今天新进 ' + m.today + ' · 3D 星图', light: m.total ? 'ok' : 'warn' },
-    { id: 'skills', name: '能力与工具', value: snap.tools + ' 件', line: '含自造工具 ' + (snap.mineCount || 0) + ' 件（沙箱）', light: 'ok' },
+    { id: 'mood', name: '情绪', value: h.mood.label, line: '指数 ' + fix1(h.mood.score) + (h.mood.why ? ' · ' + h.mood.why : ''), light: light(h.mood.score, 55, 35) },
+    { id: 'potential', name: '神经电位', value: pot.top ? (pot.top.name + ' ' + pot.top.pct + '%') : '蓄能中', line: '今日触发 ' + (pot.dayFires || 0) + ' 次 · 8 节点', light: pot.top ? 'ok' : 'warn' },
+    { id: 'values', name: '价值判断', value: (val.principlesCount || 0) + ' 原则', line: '四维权衡 · 感悟 ' + (val.externalCount || 0) + ' 条', light: 'ok' },
+    { id: 'sense', name: '环境感知', value: sns.label || '待采样', line: (sns.proc ? sns.proc + ' · ' : '') + (snap.health?.note || ('运行 ' + Math.round((sns.uptimeMin || 0) / 60) + 'h')), light: sns.updatedAt ? 'ok' : 'warn' },
+    { id: 'bond', name: '关系与记录', value: (b.praisedCount || 0) + ' 正 · ' + (b.harshCount || 0) + ' 负', line: '视角 ' + (b.momentCount || 0) + ' · 记录 ' + (b.diaryCount || 0), light: 'ok' },
+    { id: 'vital', name: '精力与开销', value: fix1(h.vital.mental) + ' / ' + fix1(h.vital.body), line: '今日 ¥' + h.spend + ' · ' + h.turns + ' 次', light: light(Math.min(h.vital.mental, h.vital.body), 50, 28) },
+    { id: 'doing', name: '当前事务', value: h.doing ? (h.doing.label || h.doing.kind) : (h.awake ? '空闲' : (h.recentlyTalked ? '刚对话' : '休眠')), line: doingSub + (snap.owed.length ? ' · 待办 ' + snap.owed.length : ''), light: h.doing ? 'ok' : h.awake ? 'warn' : (h.recentlyTalked ? 'warn' : 'bad') },
+    { id: 'growth', name: '自我成长', value: Math.round(snap.regard.score * 100) + '% 置信', line: '目标 ' + (g.goalsOpen || 0) + ' · 作品 ' + (snap.works.madeTotal || 0) + ' · 观点 ' + (g.opinions || 0), light: light(snap.regard.score * 100, 55, 30) },
+    { id: 'memory', name: '记忆', value: m.total.toLocaleString() + ' 条', line: '今日 +' + m.today + ' · 3D 星图', light: m.total ? 'ok' : 'warn' },
+    { id: 'skills', name: '能力与工具', value: snap.tools + ' 项', line: '自建工具 ' + (snap.mineCount || 0) + ' 项', light: 'ok' },
   ];
 }
 
@@ -363,7 +378,7 @@ function feed(now) {
       else if (o.mode === 'video-in') text = '收到一段视频';
       else if (o.mode === 'feel') text = '情绪波动' + (o.what ? ' · ' + o.what : '');
       else if (o.mode === 'understand') {
-        const cleanGot = String(o.got || '').replace(/主人?/g, '主人').replace(/[\[\]]+/g, '').trim();
+        const cleanGot = String(o.got || '').replace(/心素\.?/g, '主人').replace(/[\[\]]+/g, '').trim();
         if (!cleanGot) continue;
         text = '听懂：' + cleanGot.slice(0, 34);
       } else if (o.mode === 'memsweep') text = '整理记忆';
@@ -525,10 +540,10 @@ function detail(id) {
   } else if (id === 'doing') {
     const d = st.doing || {};
     const nextMin = st.nextAt ? Math.max(0, Math.round((num(st.nextAt) - now) / 60000)) : null;
-    rows.push({ k: '正在做', v: d.kind ? (BEAT_LABEL[d.kind] || cnKind(d.kind)) : (st.awake ? '空着手' : ((minAgo(st.lastMsgAt, now) ?? 9e9) <= 6 ? '刚聊完' : '睡着')) });
-    rows.push({ k: '当前话题', v: String(d.topic || '—').slice(0, 44) });
-    rows.push({ k: '下一拍', v: nextMin == null ? '—' : `约 ${nextMin} 分钟后` });
-    rows.push({ k: '节奏理由', v: String(st.nextWhy || '—').slice(0, 44) });
+    rows.push({ k: '当前事务', v: d.kind ? (BEAT_LABEL[d.kind] || cnKind(d.kind)) : (st.awake ? '空闲' : ((minAgo(st.lastMsgAt, now) ?? 9e9) <= 6 ? '刚对话' : '休眠')) });
+    rows.push({ k: '当前主题', v: String(d.topic || '—').slice(0, 44) });
+    rows.push({ k: '下次触发', v: nextMin == null ? '—' : `${nextMin} 分钟后` });
+    rows.push({ k: '排程依据', v: String(st.nextWhy || '—').slice(0, 44) });
     const owedOpen = all("SELECT id, text, status, attempts, created_at FROM owed WHERE status='open' ORDER BY created_at DESC LIMIT 6");
     for (const r of owedOpen) items.push({ t: num(r.created_at), text: `[挂心 #${r.id}] ${String(r.text || '').slice(0, 56)}` });
     const jobs = j(path.join(STATE, 'jobs.json'), { running: [], done: [] });
@@ -587,9 +602,9 @@ function detail(id) {
           return { name: f.slice(0, -4), desc: m ? m[1] : '自造工具', at: stat.mtimeMs };
         });
     } catch {}
-    rows.push({ k: '内建能力', v: '55+ 件（读写/搜索/影音/画图/面板/桌宠）' });
-    rows.push({ k: '自造工具（src/mine）', v: `${mineList.length} 件（独立 Worker 超时沙箱运行）` });
-    rows.push({ k: '安全红线', v: '4 条硬闸（超预算/强删/凭据/对外发布）' });
+    rows.push({ k: '核心能力', v: '55+ 项（读写 / 检索 / 影音 / 视觉 / 联动）' });
+    rows.push({ k: '自建工具', v: `${mineList.length} 项（独立沙箱）` });
+    rows.push({ k: '安全约束', v: '3 项底层约束（预算 / 系统文件 / 凭据隔离）' });
     for (const m of mineList) items.push({ t: m.at, text: `[自造] ${m.name}：${m.desc}` });
   }
   let bondData = null;
@@ -605,7 +620,7 @@ function detail(id) {
     items.sort((a, b) => b.t - a.t);
   } else if (id === 'values') {
     const val = readValuesSummary();
-    rows.push({ k: '决策模型', v: '极窄铁底线 × 四轴权衡（值不值得 / 想不想 / 敢不敢 / 该不该）' });
+    rows.push({ k: '决策模型', v: '安全底线 × 四维权衡' });
     rows.push({ k: '核心底线', v: `${val.principlesCount} 条` });
     rows.push({ k: '外部沉淀与感悟', v: `${val.externalCount} 条` });
     for (const [i, p] of val.principles.entries()) rows.push({ k: `底线 #${i + 1}`, v: String(p) });
@@ -633,9 +648,9 @@ function detail(id) {
 
 // ── 手机：各个平台 + 未读 + 朋友 ─────────────────────────────
 const PLAT = [
-  { id: 'qq', name: 'QQ', glyph: '企鹅', color: '#4fc3f7', account: '未绑定 QQ' },
-  { id: 'douyin', name: '抖音', glyph: '音', color: '#ff7aa2', account: '未绑定账号' },
-  { id: 'bili', name: '哔哩哔哩', glyph: 'B', color: '#62d9ff', account: '未绑定账号' },
+  { id: 'qq', name: 'QQ', glyph: '企鹅', color: '#4fc3f7', account: '大肥鱼 · 1825235095' },
+  { id: 'douyin', name: '抖音', glyph: '音', color: '#ff7aa2', account: '天上掉下来只鱼妹妹' },
+  { id: 'bili', name: '哔哩哔哩', glyph: 'B', color: '#62d9ff', account: '天上掉下来只鱼妹妹' },
   { id: 'tieba', name: '贴吧', glyph: '贴', color: '#ffd479', account: '贴吧' },
 ];
 function platOf(m) {
@@ -744,13 +759,13 @@ const SEEN_MODES = new Set(['chat', 'say', 'serve', 'understand', 'pfc', 'draft'
  *     楼层里没有（比如 20 条没翻到她）就退回 notes\replied.jsonl 里「同一 oid + 正文里出现对方名字」的台账。
  *   · 认不出来就照实说没认出来，不许拿同一段时间里别的帖子上的回复来凑。
  */
-const SELF_NAMES = [process.env.AGENT_NAME || '小鱼'];
+const SELF_NAMES = ['天上掉下来只鱼妹妹', '大肥鱼'];
 const BILI_MEM = new Map(); // rpid → { at, replies:[{at,text}], miss }
 let BILI_ME = { mid: '', cookie: '', at: 0 };
 function biliMe() {
   if (BILI_ME.cookie && Date.now() - BILI_ME.at < 600_000) return BILI_ME;
   try {
-    const raw = JSON.parse(fs.readFileSync((__CYBER_HOME + '/fish-soul/bili-auth.json'), 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(`${__CYBER_HOME}/fish-soul/bili-auth.json`, 'utf8'));
     const ck = (raw.cookies && typeof raw.cookies === 'object') ? raw.cookies : raw;
     const cookie = Object.entries(ck).filter(([, v]) => typeof v === 'string').map(([k, v]) => k + '=' + v).join('; ');
     BILI_ME = { mid: String(raw.mid || raw.uid || ck.DedeUserID || ''), cookie, at: Date.now() };
@@ -935,7 +950,7 @@ async function messageDetail(id) {
 }
 
 // ── 抖音：她自己发过 / 试过的东西 ──────────────────────────
-const CARDS = (__CYBER_HOME + '/fish-soul/douyin-cards');
+const CARDS = `${__CYBER_HOME}/fish-soul/douyin-cards`;
 function douyin() {
   const now = Date.now();
   const stats = { confirmed: 0, failed: 0, not_published: 0 };
@@ -1280,7 +1295,7 @@ const server = http.createServer((req, res) => {
         });
       return;
     }
-    // ---- 桌宠本体联动状态与同步接口（<USER_HOME> HttpApi 39555） ----
+    // ---- 桌宠本体联动状态与同步接口（${__CYBER_HOME}\大肥鱼插件 HttpApi 39555） ----
     if (u.pathname === '/api/pet') {
       const cors = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
       Promise.all([getPetState(), getPetEvents()])
@@ -1405,34 +1420,6 @@ const server = http.createServer((req, res) => {
       const h = setInterval(tick, 2500);
       req.on('close', () => clearInterval(h));
       return;
-    }
-    if (u.pathname === '/api/avatar-info') {
-      let agentName = '赛博生命';
-      try {
-        const cfg = JSON.parse(fs.readFileSync(path.join(__CYBER_HOME, 'fish-soul-config.json'), 'utf8'));
-        if (cfg?.agentName) agentName = String(cfg.agentName).trim();
-      } catch {}
-      let kind = 'hologram';
-      let url = '';
-      const findModel3 = (dir, relBase = 'model', depth = 0) => {
-        if (depth > 3 || !fs.existsSync(dir)) return '';
-        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, ent.name);
-          const rel = relBase + '/' + ent.name;
-          if (ent.isFile() && /\.model3\.json$/i.test(ent.name)) return '/' + rel;
-          if (ent.isDirectory()) {
-            const sub = findModel3(full, rel, depth + 1);
-            if (sub) return sub;
-          }
-        }
-        return '';
-      };
-      const m3 = findModel3(path.join(WEB, 'model'));
-      if (m3) { kind = 'live2d'; url = m3; }
-      else if (fs.existsSync(path.join(WEB, 'avatar.webp'))) { kind = 'image'; url = '/avatar.webp'; }
-      else if (fs.existsSync(path.join(WEB, 'avatar.png'))) { kind = 'image'; url = '/avatar.png'; }
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-      return res.end(JSON.stringify({ ok: true, kind, url, agentName }));
     }
     if (u.pathname === '/favicon.ico') {
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#0b1628"/><circle cx="32" cy="32" r="22" fill="#2b6cb0" opacity=".28"/><text x="32" y="42" text-anchor="middle" font-size="30">🐟</text></svg>';

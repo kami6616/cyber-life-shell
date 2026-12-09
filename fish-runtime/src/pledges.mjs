@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 说过的话要落地：她答应了「看完跟你讲」，就得真去调工具、真来讲。
 //
 // 2026-11-29 他指的毛病：她回「在看了 现在从头往下看」「看完我跟你讲讲」，
@@ -12,7 +14,7 @@ const __stripAnno = (s) => String(s || '').replace(/^（[^）]{0,90}）\s*/g, ''
 
 import { join, dirname } from 'node:path';
 
-const FILE = (__CYBER_RT + '/state/pledges.json');
+const FILE = `${__CYBER_RT}/state/pledges.json`;
 const LIMITS = { keep: 60, maxOpen: 8, defaultDueMin: 12 };
 
 const PROMISE_RE = /((?:我等下|我待会儿|我一会儿|我回头|我马上|我这就|我先|我看完|我听完|我弄完|我弄好了|弄完|看完|听完)[^\n。！？]{0,20}(?:跟你讲|跟你说|给你看|给你说|发你|告诉你|给你发|讲给你|给你讲))/;

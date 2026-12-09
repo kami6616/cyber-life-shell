@@ -31,7 +31,7 @@ export function masterAccounts() {
   const m = saved.master || {};
   return {
     qq: new Set([qqMaster, ...(Array.isArray(m.qq) ? m.qq : [])].map((x) => String(x || '').trim()).filter(Boolean)),
-    douyin: new Set(['主人', ...(Array.isArray(m.douyin) ? m.douyin : [])].map((x) => String(x || '').trim()).filter(Boolean)),
+    douyin: new Set(['心素', ...(Array.isArray(m.douyin) ? m.douyin : [])].map((x) => String(x || '').trim()).filter(Boolean)),
     bili: new Set([...(Array.isArray(m.bili) ? m.bili : [])].map((x) => String(x || '').trim()).filter(Boolean)),
     tieba: new Set([...(Array.isArray(m.tieba) ? m.tieba : [])].map((x) => String(x || '').trim()).filter(Boolean)),
   };

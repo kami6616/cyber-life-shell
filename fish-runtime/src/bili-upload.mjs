@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 /**
  * bili-upload.mjs —— B站 视频投稿（upos 上传 + 稿件提交）的最小可用实现。
  *
@@ -38,7 +40,7 @@ const DEFAULT_PUT_QUERY = 'os=upos&profile=ugcfx%2Fbup';
 
 /** 默认凭据路径：优先 $DSH_HOME，其次本机固定位置。 */
 export function defaultAuthPath() {
-	const home = process.env.DSH_HOME || __CYBER_HOME;
+	const home = process.env.DSH_HOME || `${__CYBER_HOME}/.dsh`;
 	return process.env.FISH_SOUL_BILI_AUTH || join(home, 'fish-soul', 'bili-auth.json');
 }
 

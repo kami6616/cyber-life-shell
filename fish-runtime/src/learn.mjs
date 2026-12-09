@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 学习闭环（2026-11-25）
 // 学到的 ≠ 学会。学到只进「囤着」，用出去才算会。
 // 三种可用出去的地方（都能验证、都落在磁盘上）：
@@ -10,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const HOME = __CYBER_HOME;
+const HOME = `${__CYBER_HOME}`;
 const DIR = path.join(HOME, 'fish-runtime');
 const FILE = path.join(DIR, 'state', 'learned.jsonl');
 const OPINIONS_FILE = path.join(DIR, 'state', 'opinions.jsonl');

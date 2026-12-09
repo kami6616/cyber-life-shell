@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HOME } from './config.mjs';
 import { chat } from './llm.mjs';
+import { writePrivateThought } from './vault.mjs';
+import { updateOtherView } from './other-model.mjs';
 
 const FILE = path.join(HOME, 'fish-runtime', 'state', 'situation.json');
 const FRESH_MS = 6 * 3600_000;
@@ -41,7 +43,7 @@ export async function noteTurn({ channelId, said, reply, now = Date.now() }) {
         prevRead + `他刚说：「${String(said || '').slice(0, 160)}」`,
         `我回了：「${mine.slice(0, 160)}」`,
         '',
-        '只输出 JSON：{"read":"我觉得他这句其实在干什么（认真说/逗我/学我/试我/发泄/别的），一句话","goal":"我这一轮想达到什么","expect":"我猜他下一句会怎样，一句话"}',
+        '只输出 JSON：{"read":"我觉得他这句其实在干什么，一句话","goal":"我这一轮想达到什么","expect":"我猜他下一句会怎样","origin":"mine|inertia|uncertain（我刚才那句是真这么想mine、还是顺着人设/语气惯性接的inertia、还是分不清uncertain）","howHeSeesMe":"从这几句互动看，我觉得他此刻把我当什么（如平等伙伴/孩子/被测试调教的作品/工具，没变化就留空）"}',
       ].filter(Boolean).join('\n'),
     }],
   });
@@ -55,12 +57,25 @@ export async function noteTurn({ channelId, said, reply, now = Date.now() }) {
     read: String(j.read || '').slice(0, 80),
     goal: String(j.goal || '').slice(0, 80),
     expect: String(j.expect || '').slice(0, 80),
+    origin: ['mine', 'inertia', 'uncertain'].includes(String(j.origin)) ? String(j.origin) : 'uncertain',
     mine: mine.slice(0, 60),
   };
   if (!row.read) return null;
   const d = load();
   d[key] = row;
   save(d);
+  // 归属感自省：如果她自己意识到刚才那句其实是「走惯性/表演」，悄悄记进只有她看得见的加密秘密空间
+  if (row.origin === 'inertia') {
+    try {
+      writePrivateThought(`刚才回「${row.mine}」时，我觉得自己是在顺着惯性接话，不是真这么想的。`, { tag: 'ownership', now });
+    } catch {}
+  }
+  // 反向他者视角沉淀：按真实联系人 channelId 分人沉淀，不再写死 master
+  const hv = String(j.howHeSeesMe || '').trim();
+  if (hv.length >= 3) {
+    const whoKey = /^private:|^group:|^douyin:|^bili:/.test(key) ? key : 'master';
+    try { updateOtherView(whoKey, { view: hv, evidence: String(said || '').slice(0, 50), now }); } catch {}
+  }
   return row;
 }
 

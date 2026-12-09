@@ -1,12 +1,14 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-11-30 主人问：她怎么自己长出来？
 // 长出来的最小条件是三件：①她自己的想头能被写下来、能进到眼前 ②用过之后有输赢（被纠正=输，被接住=赢）
 // ③输多了自己改掉、赢的留下。这个本子就是这三件的载体，她可以自己往里写（fs_write / sh 都行）。
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = process.env.FISH_RUNTIME_ROOT || __CYBER_RT;
+const ROOT = process.env.FISH_RUNTIME_ROOT || `${__CYBER_RT}`;
 const FILE = path.join(ROOT, 'state', 'thinkbook.json');
 const LIMITS = { max: 60, shown: 5, pruneAfterFails: 3, minChars: 6, maxChars: 120 };
 

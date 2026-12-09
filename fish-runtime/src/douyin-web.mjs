@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 抖音网页（2026-11-30）：不经插件——直接连她那个专用浏览器（插件用 --remote-debugging-port 起的），
 // 用 Playwright 的 connectOverCDP 接管已登录的上下文，自己读页面。
 // 这样插件在不在都行；登录态还是同一个 profile 里的那份。
@@ -7,7 +9,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { COMMENT_BRIDGE_SOURCE, COMMENT_BRIDGE_VERSION } from './vendor/comment-bridge-source.mjs';
 
-const require = createRequire(import.meta.url);
+const require = createRequire(`${__CYBER_HOME}/profiles/desktop/node_modules/`);
 let playwright = null;
 function pw() {
   if (!playwright) playwright = require('playwright-core');
@@ -137,7 +139,7 @@ async function openConv(page, name) {
   if (!picked) return { ok: false, matched: '' };
   await picked.click();
   await page.waitForTimeout(2200);
-  // 3) 点击后核对右侧会话窗口当前抬头，防止没切过去把消息发进默认选中的「主人」会话！
+  // 3) 点击后核对右侧会话窗口当前抬头，防止没切过去把消息发进默认选中的「心素」会话！
   const header = await page.evaluate(() => {
     const sels = [
       '[class*="ChatHeader"] [class*="title"]',
@@ -397,7 +399,7 @@ async function tickAiLabel(page) {
   } catch { return false; }
 }
 
-export async function douyinPublishNote({ text, image, dry = false, shotDir = (__CYBER_RT + '/state') } = {}) {
+export async function douyinPublishNote({ text, image, dry = false, shotDir = `${__CYBER_RT}/state` } = {}) {
   const body = String(text || '').trim();
   const img = String(image || '').trim();
   if (!img) return { ok: false, error: '图文得给一张图（本地路径）' };
@@ -467,7 +469,7 @@ export async function douyinPublishNote({ text, image, dry = false, shotDir = (_
 // ── 视频投稿（2026-12-01 从插件搬过来，自己走 CDP）────────────────────
 // 和图文同一套：进创作者中心上传页 → 塞文件 → 等传完 → 填描述 → 勾 AI 标记 → 发布。
 // 区别只是 tab 是「视频」，上传慢得多（几分钟），所以等待按分钟算。
-export async function douyinPublishVideo({ file, text = '', dry = false, shotDir = (__CYBER_RT + '/state') } = {}) {
+export async function douyinPublishVideo({ file, text = '', dry = false, shotDir = `${__CYBER_RT}/state` } = {}) {
   const f = String(file || '').trim();
   if (f === '') return { ok: false, error: '得给我一个视频文件的路径' };
   try {
@@ -611,7 +613,7 @@ let __dy = null;
 async function dyClient() {
   if (__dy) return __dy;
   try {
-    const { DouyinHttp } = await import(new URL('./vendor/douyin-http.js', import.meta.url).href);
+    const { DouyinHttp } = await import('file:///${__CYBER_RT}/src/vendor/douyin-http.js');
     const { loadConfig } = await import('./config.mjs');
     const cfg = loadConfig();
     __dy = new DouyinHttp({ getConfig: () => cfg.douyin ?? {}, log: () => {} });
@@ -640,7 +642,7 @@ async function commentInfo(awemeId, cid) {
  * 发之前真去抖音上核一眼：这条评论底下有没有我的回复（回复列表里出现我的昵称）。
  * 账本漏记的时候靠这一层兜住。
  */
-export async function douyinRepliedTo(awemeId, cid, { myName = (process.env.DOUYIN_SELF_NAME || '') } = {}) {
+export async function douyinRepliedTo(awemeId, cid, { myName = '天上掉下来只鱼妹妹' } = {}) {
   try {
     const cli = await dyClient();
     if (!cli?.commentsDeep) return { ok: false, error: '没有接口' };
@@ -731,7 +733,7 @@ export async function douyinPostComment(awemeId, text, { replyTo = '', replyCid 
       }
     }
     if (dry) {
-      const shot = (__CYBER_RT + '/state/comment-dry-') + Date.now() + '.png';
+      const shot = `${__CYBER_RT}/state/comment-dry-` + Date.now() + '.png';
       try { await page.screenshot({ path: shot }); } catch {}
       return { ok: true, dry: true, typed: body.slice(0, 120), replyTo: replyTo || '', shot, page: opened };
     }

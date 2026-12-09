@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-12-01 主人：「以后你直接改 prompts\persona.md 就生效」——存盘即同步正本。
 // 这个模块负责：把 prompts\persona.md 写成 persona.json 的 description、persona.master.md、
 // 以及 src\soulcore.mjs 里冻着的那份 CORE_PERSONA，并打一次快照备份。
@@ -8,8 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const ROOT = __CYBER_RT;
-const SOUL = (__CYBER_HOME + '/fish-soul');
+const ROOT = `${__CYBER_RT}`;
+const SOUL = `${__CYBER_HOME}/fish-soul`;
 const STATE = path.join(ROOT, 'state', 'persona-file-sync.json');
 const FILE = path.join(ROOT, 'prompts', 'persona.md');
 

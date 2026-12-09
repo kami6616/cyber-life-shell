@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 记忆：直接读写 soul.db 的 memory 表
 // 2026-12-01 主人：「检索和弹跳靠的是连线」——关键词只负责挑种子，
 // 往外扩散交给星图的语义/实体边 + 我自己的锚点边/动作边；
@@ -13,7 +15,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { searchByVector } from './vec.mjs';
 
-const DB_PATH = process.env.SOUL_DB || (__CYBER_HOME + '/fish-soul/soul.db');
+const DB_PATH = process.env.SOUL_DB || `${__CYBER_HOME}/fish-soul/soul.db`;
 const DB_ERR_LOG = path.join(path.dirname(DB_PATH), '..', 'fish-runtime', 'logs', 'db-errors.log');
 let _lastDbErrKey = '';
 let _lastDbErrAt = 0;

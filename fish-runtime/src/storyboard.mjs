@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 分镜图（storyboard）—— 2026-11-28 接进来的插件，视频 → 几格画面 + 时间索引。
 // 她的进程是 SYSTEM，PATH 里没有 ffmpeg，所以这里显式给 FFMPEG_PATH（跟 run.mjs 一致）。
 // 插件本身零依赖，只调系统 ffmpeg，所以直接用 CLI 壳，不需要走 DSH 工具。
@@ -8,10 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HOME } from './config.mjs';
 
-const PKG = (__CYBER_RT + '/src/vendor/storyboard');
+const PKG = `${__CYBER_RT}/src/vendor/storyboard`;
 const CLI = path.join(PKG, 'bin', 'storyboard.mjs');
 const OUT_DIR = path.join(HOME, 'fish-soul', 'workspace', 'storyboards');
-const FFMPEG = (process.env.FFMPEG_PATH || 'ffmpeg');
+const FFMPEG = `${__CYBER_HOME}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe`;
 const MAX_MS = 240_000;
 
 function stamp() {

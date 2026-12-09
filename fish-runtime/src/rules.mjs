@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { dayKey } from './daykey.mjs';
 import path from 'node:path';
 import { HOME } from './config.mjs';
+import { addProblem } from './books.mjs';
 import { BAGU_HINTS, applyBagu, dropAdmit, dropExplainTail, fixNotIs } from './bagu.mjs';
 
 // 2026-12-04：以前这儿读 state/notebook.json，但 12-02 六本账并成 state/books.json 之后，
@@ -212,30 +213,21 @@ export function applyRules(text, { now = Date.now(), where = '' } = {}) {
     out = next;
     const n = bumpHit(e.id, now);
     if (n === 3) {
-      // 异步记本子（这里是同步出口，不能 await）
-      // 2026-11-29：这不是「漏给主人」，是「我自己写的时候又犯了」——出口已经替她改掉了，
-      // 记本子是为了让她下次写之前就守住（提示词里也加了硬底线），别把它写成故障；
-      // 同一毛病 7 天内只记一次，否则天天开一条同样的本子，就成噪音了。
-      import('./books.mjs')
-        .then(async (N) => {
-          if (!claimRuleProblem(e.id, now)) return null;
-          const r = await N.addProblem({
+      // 2026-12-09：改为同步直写问题本，彻底消除进程退出时 fire-and-forget 丢账
+      try {
+        if (claimRuleProblem(e.id, now)) {
+          const r = addProblem({
             what: `我今天第 ${n} 次写出来带「${e.label}」的毛病（出口已经替 ${where || '出口'} 改掉了，主人没看见）。写之前就守住，别等被删`,
             where: 'rules',
             tried: '提示词里写了、出口也改了，还是顺手打出来',
             key: `rule:${e.id}`,
           });
-          // 2026-12-05 小账：写本子没成功就把「已经记过」的记号撤掉，下次还能补记，
-          // 不然 claim 已经把 7 天窗口占了，这一条永远记不进去。
           if (!r || r.ok === false) {
-            try {
-              const j = readHits();
-              if (j.problemAt && j.problemAt[e.id]) { delete j.problemAt[e.id]; fs.writeFileSync(HITS, JSON.stringify(j, null, 1)); }
-            } catch {}
+            const j = readHits();
+            if (j.problemAt && j.problemAt[e.id]) { delete j.problemAt[e.id]; fs.writeFileSync(HITS, JSON.stringify(j, null, 1)); }
           }
-          return r;
-        })
-        .catch(() => {});
+        }
+      } catch {}
     }
   }
   return out;

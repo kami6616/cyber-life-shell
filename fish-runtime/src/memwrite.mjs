@@ -1,9 +1,11 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 让她能自己往记忆库里写东西（A1）
 import { DatabaseSync } from 'node:sqlite';
 
-export const MEMDB = (__CYBER_HOME + '/fish-soul/soul.db');
+export const MEMDB = `${__CYBER_HOME}/fish-soul/soul.db`;
 export const CHARACTER = 'feiyu';
 export const OWNER = 'user:p_829e294d';
 

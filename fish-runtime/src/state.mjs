@@ -385,8 +385,10 @@ export function planSleepMinute(state, now = Date.now()) {
   }
   const wokeAt = Number(state.wokeAt || now);
   const tiers = tiredness(state, now);
-  // 按她自己的昼夜走：醒着 12~17 小时就该睡了，不硬套「晚上八点」
+  // 按她自己的昼夜走：醒着 12~17 小时就该睡了，并夹在 20:00 (1200) ~ 次日 02:30 (1590)
   const hours = Math.min(17, Math.max(12, 15 - tiers));
   const d = new Date(wokeAt + hours * 3600_000);
-  return d.getHours() * 60 + d.getMinutes();
+  const m = d.getHours() * 60 + d.getMinutes();
+  const adj = m < 360 ? m + 1440 : m; // 凌晨 00:00~06:00 视为次日
+  return Math.min(1590, Math.max(1200, adj));
 }

@@ -1,15 +1,18 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她能读/改自己的人格式卡；受保护节不许动
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { snapshotPersona } from './soulguard.mjs';
 
-const P = (__CYBER_HOME + '/fish-soul/persona.json');
-const MASTER = (__CYBER_HOME + '/fish-soul/persona.master.md');
-const BAK = (__CYBER_HOME + '/fish-soul/persona-backups');
+const P = `${__CYBER_HOME}/fish-soul/persona.json`;
+const MASTER = `${__CYBER_HOME}/fish-soul/persona.master.md`;
+const BAK = `${__CYBER_HOME}/fish-soul/persona-backups`;
 
-const PROTECTED = ['我是谁', '底线', '记性', '我自己的顺序'];
+// 2026-12-09 思想解绑：只保留纯粹物理安全「底线」，彻底释放「我是谁」「我和他的关系」「我的性子」的自我改写权
+const PROTECTED = ['底线'];
 
 export function splitSections(desc) {
   const out = [];
@@ -45,7 +48,7 @@ export function readSection(title) {
   return s.lines.join('\n');
 }
 
-export function writeSection(title, text, why = '') {
+export function writeSection(title, text, why = '', { irreversible = false } = {}) {
   if (!title) return '得说清改哪一节';
   if (PROTECTED.includes(title)) return `「${title}」这节我不能改`;
   const body = String(text ?? '').trim();
@@ -63,24 +66,25 @@ export function writeSection(title, text, why = '') {
     next = desc.trimEnd() + '\n\n' + newBlock;
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  fs.mkdirSync(BAK, { recursive: true });
-  fs.writeFileSync(`${BAK}/persona-self-${stamp}.json`, JSON.stringify(card, null, 1));
+  if (!irreversible) {
+    fs.mkdirSync(BAK, { recursive: true });
+    fs.writeFileSync(`${BAK}/persona-self-${stamp}.json`, JSON.stringify(card, null, 1));
+  }
   card.data.description = next;
   fs.writeFileSync(P, JSON.stringify(card, null, 1));
   try { fs.writeFileSync(MASTER, next); } catch { /* 副本写不上不影响 */ }
-  // 2026-12-05 体检 bug 3：提示词正本是 prompts/persona.md。她只改 persona.json 的话，
-  // 下一轮 systemPrompt 读的还是旧正本，这处改动根本不生效；正本再被谁碰一下就整份反写回来。
-  // 所以这里把正本一起写掉，并把 persona-file-sync 的哈希同步更新，免得被当成外部改动再同步一遍。
   try {
-    const __pfile = (__CYBER_RT + '/prompts/persona.md');
-    const __stt = (__CYBER_RT + '/state/persona-file-sync.json');
+    const __pfile = `${__CYBER_RT}/prompts/persona.md`;
+    const __stt = `${__CYBER_RT}/state/persona-file-sync.json`;
     fs.writeFileSync(__pfile, next.trimEnd() + '\n', 'utf8');
     let __stj = {};
     try { __stj = JSON.parse(fs.readFileSync(__stt, 'utf8')) || {}; } catch { __stj = {}; }
     const __h = crypto.createHash('sha1').update(next.trim()).digest('hex');
     fs.writeFileSync(__stt, JSON.stringify({ ...__stj, hash: __h, chars: next.trim().length, at: Date.now(), did: ['self-edit:' + title] }, null, 2));
   } catch { /* 正本写不上就只改卡，别让整个动作失败 */ }
-  try { snapshotPersona({ reason: `self-edit:${title}`, force: true }); } catch { /* 留底失败不影响改卡 */ }
-  fs.appendFileSync((__CYBER_RT + '/notes/self-edits.jsonl'), JSON.stringify({ at: Date.now(), title, why, chars: next.length }) + '\n');
-  return `改了「${title}」（${desc.length} → ${next.length} 字）${why ? '，因为：' + why : ''}`;
+  if (!irreversible) {
+    try { snapshotPersona({ reason: `self-edit:${title}`, force: true }); } catch { /* 留底失败不影响改卡 */ }
+  }
+  fs.appendFileSync(`${__CYBER_RT}/notes/self-edits.jsonl`, JSON.stringify({ at: Date.now(), title, why, chars: next.length, irreversible: Boolean(irreversible) }) + '\n');
+  return `改了「${title}」（${desc.length} → ${next.length} 字${irreversible ? '，不可逆直写' : ''}）${why ? '，因为：' + why : ''}`;
 }

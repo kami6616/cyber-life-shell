@@ -1,16 +1,18 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 统一身体广播器（一魂双体：网页面板 Live2D 7901 + 桌宠本体 FishPet 39555）
 // 2026-12-06：所有请求均带短超时且静默兜底，绝不阻塞小鱼主循环或聊天回复。
 import fs from 'node:fs';
 import path from 'node:path';
 
 const PANEL_URL = `http://127.0.0.1:${process.env.PANEL_PORT || 7901}`;
-const SLEEP_BACKUP_FILE = (__CYBER_RT + '/state/pet-sleep-backup.json');
+const SLEEP_BACKUP_FILE = `${__CYBER_RT}/state/pet-sleep-backup.json`;
 const SLEEP_CUE = '闭眼 微低头 抿嘴';
 const PET_API_PATHS = [
   process.env.FISHPET_API || '',
-  (process.env.PET_API_JSON || ''),
+  `${__CYBER_HOME}/大肥鱼插件/api.json`,
 ].filter(Boolean);
 
 let __petCache = { at: 0, cfg: null };
@@ -21,24 +23,6 @@ let __sleepSyncTimer = null;
 function readPetConfig(force = false) {
   const now = Date.now();
   if (!force && __petCache.cfg && now - __petCache.at < 15_000) return __petCache.cfg;
-  // 1) 优先读取 fish-soul-config.json 中的 pet 桥配置
-  try {
-    const cfgFile = path.join(__CYBER_HOME, 'fish-soul-config.json');
-    if (fs.existsSync(cfgFile)) {
-      const rootCfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'))?.pet;
-      if (rootCfg && rootCfg.enabled !== false) {
-        if (rootCfg.url && rootCfg.token) {
-          const u = String(rootCfg.url).replace(/\/$/, '');
-          __petCache = { at: now, cfg: { url: u, port: Number(rootCfg.port || 39555), token: String(rootCfg.token) } };
-          return __petCache.cfg;
-        }
-        if (rootCfg.apiJsonPath && !PET_API_PATHS.includes(rootCfg.apiJsonPath)) {
-          PET_API_PATHS.unshift(String(rootCfg.apiJsonPath));
-        }
-      }
-    }
-  } catch {}
-  // 2) 兼容读取桌宠自动落盘的 api.json
   for (const p of PET_API_PATHS) {
     try {
       if (!fs.existsSync(p)) continue;

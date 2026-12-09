@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 一直听：把一条视频的声音从头听到尾（分块转写），而不是只听开头一小段。
 //
 // 和「看一眼」的区别：
@@ -11,7 +13,7 @@ import path from 'node:path';
 import { HOME } from './config.mjs';
 import * as hears from './hear.mjs';
 
-const PKG = (__CYBER_RT + '/src/vendor');
+const PKG = `${__CYBER_RT}/src/vendor`;
 const NOTES = path.join(HOME, 'fish-runtime', 'notes');
 
 export const LISTEN = {
@@ -63,7 +65,7 @@ function appendHeard(row) {
 }
 
 async function biliClient(log = () => {}) {
-	const mod = await import(new URL('./vendor/channels/bilibili.js', import.meta.url).href);
+	const mod = await import(`file:///${PKG}/channels/bilibili.js`);
 	const BiliClient = mod.BiliClient ?? mod.default;
 	return new BiliClient({ log });
 }
@@ -111,7 +113,7 @@ export async function hearWholeBili(bvid, { maxSeconds = LISTEN.maxSeconds, log 
 		const pages = await client.call('api', '/x/player/pagelist', { params: { bvid: id } }).catch(() => null);
 		const cid = Number(pages?.data?.[0]?.cid ?? 0);
 		if (!cid) return { ok: false, error: '拿不到 cid' };
-		const va = await import(new URL('./vendor/video-audio.js', import.meta.url).href);
+		const va = await import(`file:///${PKG}/video-audio.js`);
 		const audioUrl = await audioUrlOf(client, id, cid);
 		if (audioUrl === '') return { ok: false, error: '拿不到这条视频的声音地址' };
 		const { text } = await va.transcribeVideoAudio(audioUrl, {

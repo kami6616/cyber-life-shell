@@ -1,3 +1,7 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 听：把一条语音消息变成文字。
 // 不经过宿主的 VoiceService（那套要写库算额度，插件在跑时我们只读），
 // 直接打 maas 的 ASR，额度自己在本进程里数。
@@ -8,7 +12,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { loadConfig, logLine } from './config.mjs';
 
-const FFMPEG = (process.env.FFMPEG_PATH || 'ffmpeg');
+const FFMPEG = `${__CYBER_HOME}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe`;
 
 function sttCfg() {
   const cfg = loadConfig();

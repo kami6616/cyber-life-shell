@@ -1,3 +1,7 @@
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 手：命令、文件、目标（2026-11-25 主人说「搭工具执行层」）
 //
 // 老三样，但都带闸：
@@ -46,7 +50,7 @@ const DENY = [
   { re: /(remove-item|rd\b|rmdir|del\b)[^|;&]*(fish-runtime\\src|fish-soul)[^|;&]*-recurse[^|;&]*-force/i, why: '递归强删到源码/记忆目录' },
   { re: /\bformat-volume\b|\bclear-disk\b|\binitialize-disk\b/i, why: '格盘' },
   // 2026-12-06：防止全盘递归扫描把聊天回合卡死 60 秒以上（应指定具体子目录）
-  { re: /(get-childitem|gci|dir|ls)\b[^|;&]*(-path\s+)?['"]?([a-z]:\\(\s|,|'|")|c:\\users\\admin(\s|,|'|"))[^|;&]*-recurse/i, why: '全盘递归扫文件会把聊天卡死，请指定具体子目录' },
+  { re: /(get-childitem|gci|dir|ls)\b[^|;&]*(-path\s+)?['"]?([a-z]:\\(\s|,|'|")|${__CYBER_HOME}(\s|,|'|"))[^|;&]*-recurse/i, why: '全盘递归扫文件会把聊天卡死，请指定具体子目录' },
   // 2026-12-06 安全加固：阻断 PowerShell/CMD 混淆编码、动态求值、嵌套外壳、下载即执行及凭据倾倒
   { re: /(?:^|\s)-(?:enc|encodedcommand|ec)\b|(?:\s|^)-e\s+[A-Za-z0-9+/=]{16,}/i, why: '禁止执行 Base64 编码混淆命令' },
   { re: /\b(?:invoke-expression|iex|invoke-command|icm)\b|\[scriptblock\]::create|frombase64string/i, why: '禁止动态求值或反射拼接执行命令' },

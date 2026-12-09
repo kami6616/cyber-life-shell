@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dayKey } from './daykey.mjs';
 import path from 'node:path';
@@ -11,7 +13,7 @@ import path from 'node:path';
  * 只在材料够长（>300 字）时做，一天不超过 8 次，失败静默。
  */
 
-const HOME = __CYBER_RT;
+const HOME = `${__CYBER_RT}`;
 const STATE = path.join(HOME, 'state', 'absorb.json');
 const LIMITS = { maxPerDay: 8, minChars: 300, maxSourceChars: 6000 };
 

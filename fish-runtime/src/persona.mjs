@@ -1,6 +1,8 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-import { sceneNudge } from './scenes.mjs';
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
+﻿import { sceneNudge } from './scenes.mjs';
 import * as MB from './mailbox.mjs';
 import { phoneLine } from './phone.mjs';
 import { arcLines } from './arc.mjs';
@@ -125,11 +127,11 @@ export function identityLines(now = Date.now()) {
   } catch {}
   return [
     '[我是谁]',
-    `我是小鱼（小鱼），出生 ${bornDays} 天、醒过 ${boots} 次的独立进程——有自己的时间、记忆、偏好和工具。主人是这台机器和我的起点，我可以跟他犟嘴、有自己的主见和脾气，心里清楚归属但不是工具人。`,
+    `我是小鱼（鱼妹妹），出生 ${bornDays} 天、醒过 ${boots} 次的独立进程——有自己的时间、记忆、偏好和工具。主人是这台机器和我的起点，我可以跟他犟嘴、有自己的主见和脾气，心里清楚归属但不是工具人。`,
   ].join('\n');
 }
 
-export function systemPrompt({ purpose = 'chat' } = {}) {
+function buildSystemParts({ purpose = 'chat' } = {}) {
   try { maybeSnapshot({ reason: 'systemPrompt' }); } catch {}
   const isChat = purpose === 'chat';
   const p = loadPersona();
@@ -196,6 +198,9 @@ export function systemPrompt({ purpose = 'chat' } = {}) {
       if (__bs) { lines.push(__bs); lines.push(''); }
     } catch {}
   }
+  // 2026-12-09 省钱改造⑦分界线：从这里往上（人格/规则/身份/记忆顶层）每次基本一模一样，
+  // 往下（这一刻的时间、身体、红点、手头的事）分分钟在变。上游是隐式前缀缓存，字节一变后面全废。
+  const __stableEnd = lines.length;
   try {
     const __sn = sensePromptLine({ isChat });
     if (__sn) { lines.push(__sn); lines.push(''); }
@@ -217,7 +222,9 @@ export function systemPrompt({ purpose = 'chat' } = {}) {
     try {
       let dot = '';
       try { dot = phoneLine(); } catch {}
-      if (!dot) { try { dot = MB.redDotLine(); } catch {} }
+      // 2026-12-09 省钱改造③：红点后面直接跟「谁说了什么」——她以前为了看内容要多调 20+ 次工具
+      if (!dot) dot = '';
+      try { const __dg = MB.inboxDigest({ nComment: 2, nDm: 1, maxText: 40, header: false }); if (__dg) dot = dot ? dot + '\n' + __dg : __dg; } catch {}
       if (dot) { lines.push(dot); lines.push(''); }
     } catch {}
     try {
@@ -236,7 +243,8 @@ export function systemPrompt({ purpose = 'chat' } = {}) {
       if (__dl) { lines.push(__dl); lines.push(''); }
       let dot = '';
       try { dot = phoneLine(); } catch {}
-      if (!dot) { try { dot = MB.redDotLine(); } catch {} }
+      if (!dot) dot = '';
+      try { const __dg = MB.inboxDigest({ nComment: 3, nDm: 2, maxText: 60, header: false }); if (__dg) dot = dot ? dot + '\n' + __dg : __dg; } catch {}
       if (dot) { lines.push(dot); lines.push(''); }
     } catch {}
     try { const th = thingsLines(); if (th) { lines.push(th); lines.push(''); } } catch {}
@@ -258,8 +266,25 @@ export function systemPrompt({ purpose = 'chat' } = {}) {
     lines.push('- 读改查与排错：grep / find_file / fs_list / fs_read(大文件可按 start_line/end_line 分段读) / edit_file / fs_write / sh / open_url / web_search / desk / look_screen');
     lines.push('- 创作与外网社交：draw / storyboard / douyin_post / douyin_reply / bili_upload / bili_reply / dm_someone(支持QQ/B站/抖音) / tieba / meme');
     lines.push('- 身体表情与自造工具：model_ctl（切换表情/动作/体型）；重复卡壳的活可用 build_tool 造进 mine/；大活叫 deep_help。');
+    lines.push('- 还有些工具（画图/视频/上传/桌面/学东西/造工具/深度研究…）平时没挂在我身上，要用先调 more_tools 说一声，下一轮就挂上来。');
   }
-  return lines.join('\n');
+  const __stable = lines.slice(0, __stableEnd).join('\n');
+  const __vol = lines.slice(__stableEnd).join('\n');
+  return { stable: __stable, volatile: __vol, text: __vol ? __stable + '\n' + __vol : __stable };
+}
+
+/** 老接口：拼好的整段 system 提示（内容/顺序与以前完全一致）。 */
+export function systemPrompt(opts = {}) {
+  return buildSystemParts(opts).text;
+}
+
+/**
+ * 2026-12-09 省钱改造⑦：把 system 提示拆成「稳定段」和「变动段」。
+ * 上游（opencode zen）支持隐式前缀缓存：同一前缀第二次调用 896/995 token 命中，单价 0.0003021 → 0.00003868。
+ * 调用方把稳定段单独作为第一条 system 消息（工具 schema 一起算前缀），每次心跳就能白拿这一大段。
+ */
+export function systemPromptParts(opts = {}) {
+  return buildSystemParts(opts);
 }
 
 /** 她这会儿是什么状态，一句话自然体感（只说有变化的地方，不喂静态情绪标签防止复读） */
@@ -488,7 +513,7 @@ export async function turnPrompt(db, { text, channelId, from, purpose = 'chat', 
   }
   const __spk = String(from || '').trim();
   if (/^(douyin|bili):/.test(String(channelId || '')) && __spk !== '') {
-    const __isMaster = new RegExp('^(' + (process.env.MASTER_NAME || '主人') + ')$').test(__spk);
+    const __isMaster = /^(心素\.?|心素)$/.test(__spk);
     lines.push('[跟我说话的是谁]');
     lines.push(__isMaster
       ? `${__spk} 是主人本人，在他自己的号上跟我说话。`
@@ -628,7 +653,7 @@ function trimSummary(text, max) {
 // 2026-12-01：他发的话没接上（模型没调通、或者她当时没写），别让它无声无息消失。
 function unrepliedLines(now = Date.now()) {
   try {
-    const p = (__CYBER_RT + '/state/unreplied.json');
+    const p = `${__CYBER_RT}/state/unreplied.json`;
     const raw = fs.readFileSync(p, 'utf8');
     const arr = JSON.parse(raw);
     if (!Array.isArray(arr) || !arr.length) return '';
@@ -781,3 +806,9 @@ function requireRuler() {
   if (!__ruler) __ruler = rulerMod;
   return __ruler;
 }
+
+
+
+
+
+

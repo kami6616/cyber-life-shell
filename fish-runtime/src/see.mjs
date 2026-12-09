@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 眼睛（2026-11-25）
 // 之前她只能说「刷到《XXX》」，那是标题，不是看见。
 // 这里给她三样：看封面、看抽帧拼图（一页几个瞬间）、认图里的字。
@@ -8,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CRED_PATH, HOME } from './config.mjs';
 
-const PKG = (__CYBER_RT + '/src/vendor');
+const PKG = `${__CYBER_RT}/src/vendor`;
 const VL_BASE = 'https://maas.qianwenaiapi.com/compatible-mode/v1';
 const VL_MODEL = 'qwen3-vl-plus';
 
@@ -70,7 +72,7 @@ const SEE_PROMPT = [
 ].join('\n');
 
 async function biliClient(log = () => {}) {
-  const mod = await import(new URL('./vendor/channels/bilibili.js', import.meta.url).href);
+  const mod = await import(`file:///${PKG}/channels/bilibili.js`);
   const BiliClient = mod.BiliClient ?? mod.default;
   return new BiliClient({ log });
 }
@@ -90,7 +92,7 @@ export async function lookBili(bvid, { shots = 4, log = () => {}, withAudio = fa
     // Windows 上偶发（杀毒/句柄），重试一次就好，不值得断掉一整条「看一眼」。
     let vf = null;
     for (let i = 0; i < 2 && !vf; i += 1) {
-      try { vf = await import(new URL('./vendor/video-frames.js', import.meta.url).href); } catch (e) {
+      try { vf = await import(`file:///${PKG}/video-frames.js`); } catch (e) {
         if (i === 1) throw e;
         await new Promise((r) => setTimeout(r, 300));
       }

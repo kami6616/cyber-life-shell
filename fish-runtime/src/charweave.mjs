@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 拆字重组（2026-12-04 主人：「八股关键字先删，整句直接拆成一个个字，根据语库里的话，再组装删减，增补，拼成真正的人话」）
 //
 // 和前面那两层的区别，一句话说清：
@@ -245,7 +247,7 @@ export function shape(out, base) {
 // 这一版把语料每条短句算出向量，挑砖时要求「跟原句那一截意思贴近」，
 // 字面重叠只当次要分。这样「挑一句考我的」不会再被「说好了」这种只有字面像的砖顶掉。
 
-const VEC_FILE = join(__CYBER_RT, 'state', 'weave-vec.json');
+const VEC_FILE = join(`${__CYBER_RT}`, 'state', 'weave-vec.json');
 let _vstore = null;
 
 function vstore() {

@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // deephelp.mjs —— 她手上那条"叫一个更长的脑子"的线（2026-11-29 主人选的方案 A：常驻助手）。
 //
 // 为什么不是把 DSH 塞进她的进程：那样她就离不开 DSH 了（DSH 崩＝她死）。这里走的是
@@ -13,10 +15,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HOME } from './config.mjs';
 
-const HOST_EXE = 'C:\\Users\\admin\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe';
-const CLI_JS = 'C:\\Users\\admin\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js';
-const PATCH_FILE = (__CYBER_HOME + '/free-work/headless-patch.yml');
-const CRED_FILE = (__CYBER_HOME + '/.credentials.yaml');
+const HOST_EXE = `${__CYBER_HOME}/AppData/Local/Programs/DeepSeek Harness/DeepSeek Harness.exe`;
+const CLI_JS = `${__CYBER_HOME}/AppData/Local/Programs/DeepSeek Harness/resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js`;
+const PATCH_FILE = `${__CYBER_HOME}/free-work/headless-patch.yml`;
+const CRED_FILE = `${__CYBER_HOME}/.credentials.yaml`;
 const STATE = path.join(HOME, 'fish-runtime', 'state', 'deephelp.json');
 
 export const LIMITS = { maxPerDay: 10, timeoutMs: 600_000, maxChars: 6000 };
@@ -25,7 +27,7 @@ const PREAMBLE = [
   '你是 lead（桌面那个会写代码的我），被小鱼从她自己的进程里叫起来，处理她托你的这一件事。',
   '你那边的优势是：能一次读很多文件、能跑测试、能改完再验；她那边一次只推得动十步。',
   '只做这一件，别顺手扩大；别提交、别推送、别删无关文件。',
-  '受管文件（E:\\DSH\\home\\profiles\\desktop\\node_modules\\dsh-fish-soul 下面）的规矩：先建 E:\\DSH\\home\\dsh-patches\\work\\hold，改完 node --check，再 node E:\\DSH\\home\\dsh-patches\\snapshot.mjs dsh-fish-soul <正斜杠路径>，删 hold，跑 reapply.mjs --dry。',
+  '受管文件（${__CYBER_HOME}\\profiles\\desktop\\node_modules\\dsh-fish-soul 下面）的规矩：先建 ${__CYBER_HOME}\\dsh-patches\\work\\hold，改完 node --check，再 node ${__CYBER_HOME}\\dsh-patches\\snapshot.mjs dsh-fish-soul <正斜杠路径>，删 hold，跑 reapply.mjs --dry。',
   '做完只回一段中文，最多六百字，说清：做了没有、结果是什么、有没有卡住、她下一步该自己做什么。不要贴代码、不要贴整段日志。',
   '',
   '任务：',
@@ -116,7 +118,7 @@ export function runDeepHelp({ task, now = Date.now(), timeoutMs = LIMITS.timeout
     };
     try {
       child = spawn(HOST_EXE, args, {
-        cwd: (__CYBER_HOME + '/free-work'),
+        cwd: `${__CYBER_HOME}/free-work`,
         env: (() => {
           const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', QWEN_TOKEN_PLAN_CN_API_KEY: qwen };
           const oc = credRef('OPENCODE_API_KEY');

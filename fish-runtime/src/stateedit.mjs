@@ -1,12 +1,14 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-11-30 主人：「改状态这件事她自己为啥不能做」——这层不是我的开关，是她自己写状态的手。
 // 只开放她自己那几格（醒/睡/下一拍/手上这件/心情），每次改都记一行账，能回看。
 import fs from 'node:fs';
 import path from 'node:path';
 import * as SB from './sleepbook.mjs';
 
-const ROOT = process.env.FISH_RUNTIME_ROOT || __CYBER_RT;
+const ROOT = process.env.FISH_RUNTIME_ROOT || `${__CYBER_RT}`;
 const ST = path.join(ROOT, 'state', 'state.json');
 const LOG = path.join(ROOT, 'state', 'self-edits.jsonl');
 

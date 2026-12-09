@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 私信：B站（自己轮询 new_sessions → fetchMessages → 回） + 抖音（走插件的浏览器桥路由）
 // 规矩：只回「他/别人主动发来的、最近 24 小时的」；一天最多 DM_MAX_PER_DAY 条；对外有后果，落账。
 import fs from 'node:fs';
@@ -9,7 +11,7 @@ import path from 'node:path';
 import { stripMarkers } from './text.mjs';
 import { checkLine } from './speechcheck.mjs';
 
-const RT = __CYBER_RT;
+const RT = `${__CYBER_RT}`;
 const DM_FILE = path.join(RT, 'state', 'dms.json');
 export const DM = { maxPerDay: 600, freshHours: 24, pollGapMs: 90_000, maxPerConvPerDay: 12 };
 
@@ -17,7 +19,12 @@ function loadDm() {
   try { return JSON.parse(fs.readFileSync(DM_FILE, 'utf8')); } catch { return { bili: { cursor: {}, sessionTs: 0 }, douyin: { seen: {} }, day: '', sent: 0 }; }
 }
 function saveDm(d) {
-  try { fs.mkdirSync(path.dirname(DM_FILE), { recursive: true }); fs.writeFileSync(DM_FILE, JSON.stringify(d, null, 2)); } catch {}
+  try {
+    fs.mkdirSync(path.dirname(DM_FILE), { recursive: true });
+    const tmp = `${DM_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(d, null, 2), 'utf8');
+    fs.renameSync(tmp, DM_FILE);
+  } catch {}
 }
 function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function rollDay(d) { const t = today(); if (d.day !== t) { d.day = t; d.sent = 0; d.perConv = {}; } return d; }
@@ -25,7 +32,7 @@ function rollDay(d) { const t = today(); if (d.day !== t) { d.day = t; d.sent = 
 let biliClient = null;
 async function getBili() {
   if (biliClient !== null) return biliClient;
-  const mod = await import(new URL('./vendor/channels/bilibili.js', import.meta.url).href);
+  const mod = await import('file:///${__CYBER_RT}/src/vendor/channels/bilibili.js');
   biliClient = new mod.BiliClient({ log: () => {} });
   try { await biliClient.restore?.(); } catch {}
   return biliClient;
@@ -164,7 +171,7 @@ export async function douyinDmPoll({ onMessage, port, log = () => {}, now = Date
     if (Number(d.perConv?.[`douyin:${name}`] ?? 0) >= DM.maxPerConvPerDay) continue;
 
     const rd = await douyinReadConv(port, name);
-    // 2026-11-30 截图事故：她回「主人」的话落进了白告的会话。
+    // 2026-11-30 截图事故：她回「心素」的话落进了白告的会话。
     // 只给名字进会话并不可靠——没拿到会话 ID 就不发，不发错人比少回一条更要紧
     if (!rd.ok || !rd.convId) {
       log('dm-read douyin 没拿到会话 ID', name + '：这次宁可不发，也不发错人');

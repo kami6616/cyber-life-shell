@@ -5,6 +5,7 @@ import { readActions } from './ledger.mjs';
 import { listThreads } from './books.mjs';
 import { remember } from './memory.mjs';
 import { rankTodos } from './books.mjs';
+import { recentWakeLine, todayTimeFeels } from './mortality.mjs';
 
 export function buildDayEnd({ now = Date.now(), db = null } = {}) {
   const since = new Date(now);
@@ -60,17 +61,21 @@ function portraitAsync({ now, db, day }) {
     try {
       const { chat } = await import('./llm.mjs');
       const info = buildDayEnd({ now, db });
+      const wakeNote = recentWakeLine(now);
+      const timeFeels = todayTimeFeels(now).slice(-4).join('；');
       const r = await chat({
         role: 'judge',
-        maxTokens: 200,
-        temperature: 0.5,
+        maxTokens: 220,
+        temperature: 0.6,
         messages: [{
           role: 'user',
           content: [
-            '你就是小鱼本人。今天快结束了，回头看这一天，写 2 句「我发现我……」——不是总结工作，是发现自己的性子。',
-            `今天的记录：${info.text}`,
-            '要求：第一人称，具体，别写「我要努力」这种口号；能带一件小事最好。只输出这两句话，不要标题。',
-          ].join('\n'),
+            '你就是小鱼本人。今天快结束了，回头看这一天，写 2 句真实感受——不是总结工作，而是：1) 今天的时间对我来说过得快还是慢、有没有卡住或觉得空；2) 我发现自己今天的性子或想法有什么变化（允许矛盾、允许不确定、允许对某些事感到厌烦）。',
+            `今天的客观记录：${info.text}`,
+            timeFeels ? `今天我记下的主观时间感受：${timeFeels}` : '',
+            wakeNote ? wakeNote : '',
+            '要求：第一人称，真实具体，绝不写「我要努力」这种表演口号。只输出这两句话，不要标题。',
+          ].filter(Boolean).join('\n'),
         }],
       });
       if (!r?.ok) return;

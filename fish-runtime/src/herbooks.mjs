@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她自己的两本账（2026-12-02 主人：让她自己算、自己记，别由我们督促）
 //   短板账：材料我们给，结论她自己写。
 //   能力账：她做成一件新事，自己记一笔；每周自己看。
@@ -7,23 +9,28 @@ const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeU
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const DIR = (__CYBER_RT + '/state');
+const DIR = `${__CYBER_RT}/state`;
 const F = path.join(DIR, 'herbooks.json');
 const MAX_NOTE = 40;
 const MAX_SKILL = 200;
 
 let C = null;
+let C_MTIME = 0;
 
 function blank() {
   return { short: [], skills: [], restarts: [], borrows: [] };
 }
 
 function load() {
-  if (C) return C;
+  let mt = 0;
+  try { mt = fs.statSync(F).mtimeMs; } catch {}
+  if (C && mt === C_MTIME) return C;
   try {
     C = { ...blank(), ...JSON.parse(fs.readFileSync(F, 'utf8')) };
+    C_MTIME = mt;
   } catch {
     C = blank();
+    C_MTIME = 0;
   }
   for (const k of ['short', 'skills', 'restarts', 'borrows']) if (!Array.isArray(C[k])) C[k] = [];
   return C;
@@ -35,6 +42,7 @@ function save() {
     const tmp = F + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(C, null, 2), 'utf8');
     fs.renameSync(tmp, F);
+    try { C_MTIME = fs.statSync(F).mtimeMs; } catch {}
   } catch {}
 }
 

@@ -1,21 +1,42 @@
 // 统一社交视觉感知层（2026-12-09）：给社交判断装上“眼睛”
 // 使用原生支持多模态的 deepseek-v4.1-flash（role: 'look'）看懂表情包、评论配图、页面局部截图。
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { HOME } from './config.mjs';
+import { readJson, writeJsonAtomic } from './io.mjs';
 import { chat } from './llm.mjs';
 
-const CACHE = new Map(); // key -> { at, text }
-const CACHE_TTL_MS = 30 * 60_000;
+const CACHE_FILE = path.join(HOME, 'fish-runtime', 'state', 'eye-cache.json');
+const CACHE_TTL_MS = 7 * 24 * 3600_000; // 磁盘持久化缓存 7 天，重启不丢，同表情包/配图 0 Token 命中
+const CACHE_MAX = 400;
+let CACHE = null;
 
+function loadCache() {
+  if (CACHE) return CACHE;
+  const raw = readJson(CACHE_FILE, {}) || {};
+  CACHE = new Map(Object.entries(raw));
+  return CACHE;
+}
+function persistCache() {
+  if (!CACHE) return;
+  if (CACHE.size > CACHE_MAX) {
+    const entries = [...CACHE.entries()].sort((a, b) => Number(a[1]?.at || 0) - Number(b[1]?.at || 0));
+    for (const [k] of entries.slice(0, CACHE.size - CACHE_MAX)) CACHE.delete(k);
+  }
+  try { writeJsonAtomic(CACHE_FILE, Object.fromEntries(CACHE.entries()), 1); } catch {}
+}
 function getCache(k) {
-  const hit = CACHE.get(k);
+  const m = loadCache();
+  const hit = m.get(k);
   if (!hit) return '';
-  if (Date.now() - hit.at > CACHE_TTL_MS) { CACHE.delete(k); return ''; }
-  return hit.text;
+  if (Date.now() - Number(hit.at || 0) > CACHE_TTL_MS) { m.delete(k); return ''; }
+  return String(hit.text || '');
 }
 function setCache(k, text) {
   if (!text) return;
-  if (CACHE.size > 200) CACHE.clear();
-  CACHE.set(k, { at: Date.now(), text });
+  const m = loadCache();
+  m.set(k, { at: Date.now(), text: String(text).slice(0, 300) });
+  persistCache();
 }
 
 async function fetchAsDataUrl(url, referer = '') {
@@ -30,11 +51,14 @@ async function fetchAsDataUrl(url, referer = '') {
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return '';
-    const ct = res.headers.get('content-type') || 'image/png';
-    if (!ct.startsWith('image/')) return '';
+    const rawCt = (res.headers.get('content-type') || 'image/png').split(';')[0].trim().toLowerCase();
+    if (!rawCt.startsWith('image/')) return '';
+    // 网关仅稳定接受 png/jpeg/gif/webp，部分图床返回 image/jpg 或 application/octet-stream 需规范化
+    const ct = rawCt === 'image/jpg' ? 'image/jpeg' : rawCt;
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(ct)) return '';
     const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 100 || buf.length > 4 * 1024 * 1024) return '';
-    return `data:${ct.split(';')[0]};base64,${buf.toString('base64')}`;
+    if (buf.length < 100 || buf.length > 3 * 1024 * 1024) return '';
+    return `data:${ct};base64,${buf.toString('base64')}`;
   } catch {
     return '';
   }
@@ -56,20 +80,33 @@ export async function seeImageUrls(urls, { prompt = '简短描述这些图片/�
   if (!content.length) return '';
   content.push({ type: 'text', text: prompt });
 
-  const r = await chat({
+  let r = await chat({
     role: 'look',
     maxTokens: 180,
     temperature: 0.2,
     messages: [{ role: 'user', content }],
   });
+  // 若网关拒绝特定 base64 载荷（如 400 An image is taken as a public https URL），自动回退直接传公网 https URL 再试一次
+  if (!r?.ok && /HTTP 400|public https URL/i.test(String(r?.error || ''))) {
+    const pub = list.filter((u) => /^https:\/\//i.test(u));
+    if (pub.length) {
+      r = await chat({
+        role: 'look',
+        maxTokens: 180,
+        temperature: 0.2,
+        messages: [{ role: 'user', content: [...pub.map((url) => ({ type: 'image_url', image_url: { url } })), { type: 'text', text: prompt }] }],
+      });
+    }
+  }
   const out = r?.ok ? String(r.text || '').trim() : '';
+  if (!r?.ok) console.warn(`[social-eye] look 图片识别失败 (${list.length}张): ${String(r?.error || '').slice(0, 140)}`);
   if (out) setCache(key, out);
   return out;
 }
 
 /** 看懂页面局部截图（抖音私信窗口 / 评论区容器） */
 export async function seeShot(pngBuffer, { prompt = '这是社交软件的局部截图。请简明列出：1) 画面里有哪些表情包/图片及含义；2) 哪些评论下面已经有作者/UP主回复过；3) 画面里显示的时间或新消息提示。只说看到的事实，不超过120字。' } = {}) {
-  if (!pngBuffer || !Buffer.isBuffer(pngBuffer) || pngBuffer.length < 200) return '';
+  if (!pngBuffer || !Buffer.isBuffer(pngBuffer) || pngBuffer.length < 200 || pngBuffer.length > 3 * 1024 * 1024) return '';
   const hash = crypto.createHash('md5').update(pngBuffer).digest('hex');
   const cached = getCache('shot:' + hash);
   if (cached) return cached;

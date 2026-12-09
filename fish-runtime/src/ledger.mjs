@@ -14,8 +14,11 @@ function ensure() {
 }
 
 export function recordAction({ kind, target = '', title = '', text = '', ok = true, now = Date.now() }) {
-	ensure();
 	const row = { t: now, kind: String(kind || ''), target: String(target || ''), title: String(title || '').slice(0, 80), text: String(text || '').slice(0, 160), ok: Boolean(ok) };
+	// 2026-12-09：指向型的 key 残缺（oid 没取到 → "0:"）就不往账本里写。
+	// 写进去就是一个定时炸弹：以后每个合法的 作品:评论 都会含 "0:"，被判成「已经回过」。
+	if (!validKey(row.target)) return row;
+	ensure();
 	try {
 		fs.appendFileSync(FILE, JSON.stringify(row) + '\n', 'utf8');
 	} catch {}
@@ -58,13 +61,41 @@ export function toolCallsSince(since, { match = '', limit = 300, now = Date.now(
 	}
 }
 
+/**
+ * 这条 target 值不值得拿去比。（2026-12-09）
+ * 病根：oid 没取到时记成了 "0:"，空段又短，任何带 "0:" 的合法评论 key 都能被 includes 咬上。
+ * 规矩：带冒号的是指向型 key（作品:评论），每一段都得有东西，第一段还不能是 0（0 = 没取到）。
+ * 不带冒号的是工具名之类，照旧允许宽松匹配。
+ */
+function validKey(t) {
+	const s = String(t || '');
+	if (!s.includes(':')) return true;
+	const parts = s.split(':');
+	if (parts.length < 2) return false;
+	if (parts.some((p) => p.trim() === '')) return false;
+	if (parts[0] === '0') return false;
+	return true;
+}
+
 /** 同一个 kind + target 在窗口期内做过没有。target 可以是视频 id、评论 id、会话名。 */
 export function alreadyDone({ kind, target, withinHours = LIMITS.dupHours, now = Date.now() }) {
 	if (!target) return null;
 	const k = String(kind || '');
 	const t = String(target || '');
+	// 2026-12-09 修：以前这里用 includes 混着比，账本里有一条 target 是 "0:" 的脏记录
+	// （当时 oid 没取到），结果 "117745773583070:326465928320" 里正好含 "0:"，
+	// 于是任何一条 bili 评论都被判成「这个楼我 17:37 已经回过了」。
+	// 现在：带冒号的指向型 key（作品:评论）必须完全相等；只有不带冒号的（工具名之类）才允许宽松匹配。
+	const loose = !t.includes(':');
+	if (!validKey(t)) return null;
 	const hit = readActions({ hours: withinHours, now })
-		.filter((r) => r.ok && r.kind === k && r.target && (r.target === t || r.target.includes(t) || t.includes(r.target)))
+		.filter((r) => {
+			if (!r.ok || r.kind !== k || !r.target || !validKey(r.target)) return false;
+			if (r.target === t) return true;
+			if (!loose) return false;
+			if (String(r.target).includes(':')) return false;
+			return r.target.includes(t) || t.includes(r.target);
+		})
 		.sort((a, b) => b.t - a.t);
 	return hit[0] || null;
 }
@@ -78,6 +109,7 @@ export function alreadyDoneEver({ kind, target, limit = 5000 } = {}) {
 	if (!target) return null;
 	const k = String(kind || '');
 	const t = String(target || '');
+	if (!validKey(t)) return null;
 	let lines = [];
 	try {
 		lines = fs.readFileSync(FILE, 'utf8').split('\n').filter(Boolean);

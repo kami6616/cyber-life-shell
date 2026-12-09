@@ -1,9 +1,11 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-12-01 主人：「检索和弹跳靠的是连线，不是关键词」。
 // 这个模块给她补上「边」：
 //   ① 星图（memory-nebula）已经算好的边——72643 条，分 keyword / semantic / entity / mentions 四类，
-//      存在 <CYBER_HOME>\memory-nebula\nebula.db 的 cache 表里，按节点缓存成 JSON。
+//      存在 ${__CYBER_HOME}\memory-nebula\nebula.db 的 cache 表里，按节点缓存成 JSON。
 //      节点 id 直接对得上 soul.db 的 memory.id，所以可以拿来当现成的联想网。
 //   ② 星图没有的那一层：动作边（某个工具 ↔ 某条记忆/规矩）。比如「draw ↔ 生图必须给参考图」。
 //      存在 state\edges.db，她自己也往里写（哪次用了哪条，用一回加一点权重）。
@@ -12,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const NEBULA_DB = (__CYBER_HOME + '/memory-nebula/nebula.db');
+const NEBULA_DB = `${__CYBER_HOME}/memory-nebula/nebula.db`;
 const OWN_DB = path.resolve(process.cwd(), 'state', 'edges.db');
 const PREFIX = 'ev:sqlite:鱼魂记忆库:';
 
@@ -37,12 +39,12 @@ export const ANCHORS = [
   ['梗', /梗|热梗|网络词|梗库|抽象/],
   ['说话', /说话|语气|句号|气泡|别复读|语气词|喵|称呼/],
   ['规矩', /规矩|以后|每次|必须|别再|不要|不许|记住|记着/],
-  ['人格', /人格|我是谁|底线|性子|我是鱼|小鱼/],
+  ['人格', /人格|我是谁|底线|性子|我是鱼|大肥鱼/],
   ['记忆', /记忆|记性|忘|想起来|回忆|记住我/],
   ['睡觉', /睡觉|睡点|熬夜|困|醒|失眠|休息/],
   ['钱', /钱|零花|额度|花费|花完|贵/],
   ['情绪', /难受|委屈|烦|生气|开心|高兴|哭|心情|怕|孤独|撑不住|顶不住|扛不住/],
-  ['主人', /主人|主人|他对我|我们家/],
+  ['主人', /主人|心素|他对我|我们家/],
   ['屏幕', /屏幕|桌面|窗口|截图|看看我在干嘛|摸鱼/],
   ['语音', /语音|声音|听见|说话声|转写/],
   ['做事', /做事|卡住|失败|报错|试试|换个办法|搞不定|求助|做不完|做完|没做成|做不成/],

@@ -130,7 +130,7 @@ export function humanBaseline(db) {
   try {
     // 2026-11-29：尺子只量「他本人」的话（以前混了弹幕和评论），并带上他的节奏
     const rows = db.prepare(
-      "SELECT text FROM humanline WHERE platform='qq' AND who LIKE '主人%' AND length(text) BETWEEN 2 AND 80 ORDER BY id DESC LIMIT 1500"
+      "SELECT text FROM humanline WHERE platform='qq' AND who LIKE '心素%' AND length(text) BETWEEN 2 AND 80 ORDER BY id DESC LIMIT 1500"
     ).all();
     const lens = rows.map((r) => String(r.text || '').replace(/\s/g, '').length).filter((n) => n > 0);
     if (!lens.length) return { n: 0, avgChars: 15, medChars: 11, q3: 19, noPunct: 0.56, comma: 0.4, period: 0.04 };

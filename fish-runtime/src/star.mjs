@@ -1,10 +1,12 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她自己的星图：双线记忆（soul.db 的 memory 表）现算一张图。
 // 只读、不写库、不调模型。节点按稀有二字词 + 同一处 + 同一段时间连边。
 import { DatabaseSync } from 'node:sqlite';
 
-const DB = (__CYBER_HOME + '/fish-soul/soul.db');
+const DB = `${__CYBER_HOME}/fish-soul/soul.db`;
 const LIMIT = 460;
 const MAX_DEGREE = 5;
 const MIN_W = 0.38;

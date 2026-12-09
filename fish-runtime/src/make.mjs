@@ -1,5 +1,7 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
+import { fileURLToPath as __cUrl2Path } from 'node:url';
+import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
+const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
+const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 /**
  * 「做东西」——她这一天真的留下一个可以拿得出手的成品。
  *
@@ -16,7 +18,7 @@ import { challengeOf } from './echo.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const HOME = __CYBER_RT;
+const HOME = `${__CYBER_RT}`;
 const MADE_DIR = path.join(HOME, 'notes', 'made');
 const INDEX = path.join(HOME, 'notes', 'made.jsonl');
 
