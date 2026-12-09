@@ -1,6 +1,6 @@
 {
   "name": "cyber-life-shell",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "单核主权自我的赛博生命独立进程空壳（算法常驻感知 · 模型仅作判断 · 支持记忆拎包入住与全平台/桌宠标准桥）",
   "engines": {
