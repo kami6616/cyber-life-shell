@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 全部内建工具 Schema 定义（从 tools.mjs 拆离，减少主执行文件体积 1100+ 行）
 export const TOOL_DEFS = [
   {
@@ -1045,14 +1041,14 @@ export const TOOL_DEFS = [
         type: 'function',
         function: {
           name: 'find_file',
-          description: '在他电脑上找文件：按文件名里的一段词（支持 * 通配）、按后缀、按文件内容里的一段话找。默认从 E:/ 和 ${__CYBER_HOME} 找，只读。他让我找东西就用它，别只列一层目录。',
+          description: '在他电脑上找文件：按文件名里的一段词（支持 * 通配）、按后缀、按文件内容里的一段话找。默认从 E:/ 和 C:/Users/admin 找，只读。他让我找东西就用它，别只列一层目录。',
           parameters: {
             type: 'object',
             properties: {
               name: { type: 'string', description: '文件名里包含这段（比如 音译、lemon、*歌单*）' },
               ext: { type: 'string', description: '后缀，比如 .txt 或 txt,md,lrc' },
               contains: { type: 'string', description: '文件内容里包含这段（只查文本类小文件，慢）' },
-              roots: { type: 'string', description: '从哪儿找起，多个用分号隔开（默认 E:/;${__CYBER_HOME}）' },
+              roots: { type: 'string', description: '从哪儿找起，多个用分号隔开（默认 E:/;C:/Users/admin）' },
               max: { type: 'number', description: '最多回几条，默认 20' },
             },
           },
@@ -1100,6 +1096,62 @@ export const TOOL_DEFS = [
               name: { type: 'string', description: '工具名或文件名（read / rm 用）' },
             },
             required: ['action'],
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'self_audit_record',
+          description: '反思自考进化账本：发现「主人教了白教」并做了修复后，用 action=record_fix 记一笔待复验账单；下轮复验上次修复时，用 action=verify 标 passed=true（真改掉了）或 passed=false（还在犯，换更深一层修）。还可顺手传 addLesson 把内化后的新规矩/示范词存进长期教导本。',
+          parameters: {
+            type: 'object',
+            properties: {
+              action: { type: 'string', description: 'record_fix（记新自修）或 verify（复验旧账单）' },
+              id: { type: 'string', description: 'action=verify 时必填的进化账单 id（如 ev_xxxx）' },
+              issue: { type: 'string', description: '发现的问题（如：主人刚教完别说懒得计较，我又连说两次）' },
+              layer: { type: 'string', description: '归因层级：mind（心智习惯层）/ memory（旧记忆污染层）/ code（身体源码层）' },
+              rootCause: { type: 'string', description: '查明的真实根因' },
+              fixSummary: { type: 'string', description: '这次实际做了什么修复' },
+              targetFile: { type: 'string', description: '若改了代码，填相对路径如 src/speechcheck.mjs' },
+              passed: { type: 'boolean', description: 'action=verify 时填：true=已真改掉，false=仍在犯' },
+              note: { type: 'string', description: 'action=verify 时的复验依据说明' },
+              addLesson: { type: 'string', description: '可选：顺手沉淀一条内化后的规矩或示范用词' },
+            },
+            required: ['action'],
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'supersede_memory',
+          description: 'B层记忆除污工具：当你查出 soul.db 里某条旧记忆已经过时、与主人最新态度矛盾并在误导你（例如很久以前的省钱指令），把它安全标记为 superseded（不删库、可追溯），不再干扰后续行为。',
+          parameters: {
+            type: 'object',
+            properties: {
+              memoryId: { type: 'number', description: '要作废的旧记忆 ID（整数）' },
+              reason: { type: 'string', description: '为什么要作废它' },
+            },
+            required: ['memoryId', 'reason'],
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'self_patch_code',
+          description: 'C层带安全护栏的源码自修工具：当你反思定位到是自己某个模块代码（src/*.mjs 或 prompts/*.md）导致的 bug（如截断、硬塞模板、误过滤）时使用。会自动备份 → 替换 → 强制跑 preflight.mjs 10项门禁；门禁全绿才生效并记入进化账本，任何一项不过则毫秒级自动回滚原文件。',
+          parameters: {
+            type: 'object',
+            properties: {
+              relPath: { type: 'string', description: '相对路径，仅限 src/*.mjs 或 prompts/*.md（如 src/speechcheck.mjs）' },
+              find: { type: 'string', description: '原文里要替换的唯一精确片段（连缩进换行一致）' },
+              replace: { type: 'string', description: '替换后的新代码' },
+              reason: { type: 'string', description: '修复的问题与根因说明' },
+              triggerRestart: { type: 'boolean', description: '门禁通过后是否写入 RESTART 平滑重启生效（默认 false，修完可设为 true）' },
+            },
+            required: ['relPath', 'find', 'replace', 'reason'],
           },
         },
       },

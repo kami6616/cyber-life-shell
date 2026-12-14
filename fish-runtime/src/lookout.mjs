@@ -58,17 +58,16 @@ async function douyinOnce(s, log) {
   const DH = await import('./vendor/douyin-http.js');
   const HV = await import('./harvest.mjs');
   const SP = await import('./speech.mjs');
-  const { DatabaseSync } = await import('node:sqlite');
-  const db = new DatabaseSync(join(HOME, 'fish-soul', 'soul.db'));
-  try { db.exec('PRAGMA busy_timeout = 5000'); } catch {}
+  const { openDb, releaseDb } = await import('./memory.mjs');
+  const db = openDb({ write: true });
   let p = null;
   try {
     p = await W.douyinProfile();
   } catch (e) {
-    try { db.close(); } catch {}
+    releaseDb(db);
     return { ok: false, error: String(e?.message ?? e).slice(0, 80) };
   }
-  if (!p || p.ok === false) { try { db.close(); } catch {} return { ok: false, error: p?.error || '主页没读到' }; }
+  if (!p || p.ok === false) { releaseDb(db); return { ok: false, error: p?.error || '主页没读到' }; }
   const fans = Number(p.fans) || 0;
   const likes = Number(p.likes) || 0;
   const before = s.douyin || {};
@@ -102,7 +101,7 @@ async function douyinOnce(s, log) {
       totals[id] = total;
     } catch {}
   }
-  try { db.close(); } catch {}
+  releaseDb(db);
   if (harvested) log(`[语库] 抖音评论区收了 ${harvested} 句人话`);
   if (freshCount || oldCount) log(`[评论] 新收 ${freshCount} 条${oldCount ? `，老评论补游标 ${oldCount} 条` : ''}`);
   // 游标放宽到 1200：以前只记 200 个 cid，作品一多就滚掉，老评论会被当成新评论反复塞
@@ -134,11 +133,10 @@ async function biliOnce(s, log) {
     }
     // 2026-12-05：B站回复里真人说的话也收进语库（不只是当未读红点）
     try {
-      const { DatabaseSync } = await import('node:sqlite');
+      const { openDb, releaseDb } = await import('./memory.mjs');
       const HV = await import('./harvest.mjs');
       const SP = await import('./speech.mjs');
-      const db = new DatabaseSync(join(HOME, 'fish-soul', 'soul.db'));
-  try { db.exec('PRAGMA busy_timeout = 5000'); } catch {}
+      const db = openDb({ write: true });
       try {
         const got = await HV.harvestComments(
           db,
@@ -150,7 +148,7 @@ async function biliOnce(s, log) {
           { platform: 'bili', where: 'bili:replyfeed', cap: 120 },
         );
         harvested = got.added;
-      } finally { try { db.close(); } catch {} }
+      } finally { releaseDb(db); }
     } catch {}
   } catch {}
   if (harvested) log(`[语库] B站回复收了 ${harvested} 句人话`);

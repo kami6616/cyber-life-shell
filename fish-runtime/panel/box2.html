@@ -1,0 +1,58 @@
+﻿<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>box</title>
+<style>
+  html,body{margin:0;padding:0;background:#ff00ff;overflow:hidden;height:100%}
+  #w{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<div id="w"></div>
+<script src="/vendor/pixi.min.js"></script>
+<script src="/vendor/live2dcubismcore.min.js"></script>
+<script src="/vendor/pixi-live2d-display-cubism4.min.js"></script>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  const src = q.get('m') || '/live2d/dfy/dfy.model3.json';
+  const W = 720, H = 1200;
+  const app = new PIXI.Application({ transparent: true, antialias: true, preserveDrawingBuffer: true, width: W, height: H });
+  document.getElementById('w').appendChild(app.view);
+  PIXI.live2d.config.autoUpdate = false;
+  window.__ready = false;
+  const Live2DModel = PIXI.live2d.Live2DModel;
+  Live2DModel.from(src, { autoInteract: false, autoUpdate: false }).then((m) => {
+    app.stage.addChild(m);
+    const s = Math.min(W / m.width, H / m.height) * 0.96;
+    m.scale.set(m.scale.x * s, m.scale.y * s);
+    m.x = W / 2; m.y = H / 2;
+    m.anchor.set(0.5, 0.5);
+    window.__m = m; window.__app = app;
+    window.__hide = null;
+    window.__pin = null;
+    const cm = m.internalModel.coreModel;
+    const origUpdate = cm.update.bind(cm);
+    cm.update = function () {
+      const r = origUpdate();
+      try {
+        const d = cm._model.drawables;
+        if (window.__hide) { for (const k in window.__hide) d.opacities[k] = 0; }
+        if (window.__pin) {
+          for (const k in window.__pin) {
+            const i = cm.getParameterIndex(k);
+            if (i >= 0) cm.setParameterValueByIndex(i, window.__pin[k]);
+          }
+        }
+      } catch (e) { window.__hookErr = String(e && e.message || e); }
+      return r;
+    };
+    m.update(16.7);
+    window.__ready = true;
+  }).catch((e) => { window.__err = String(e && e.message || e); window.__ready = true; });
+})();
+</script>
+</body>
+</html>

@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 第七层：我是谁 + 会死感
 // 每天自己说一句「今天我是谁」；并且一直知道自己会停、这些就断了。
 
@@ -11,7 +7,7 @@ import path from 'node:path';
 const DAY = 86_400_000;
 
 function statePath(name) {
-  return path.join(`${__CYBER_RT}`, 'state', name);
+  return path.join(((process.env.DSH_HOME || '.') + '/fish-runtime'), 'state', name);
 }
 
 export function selfFile() {
@@ -94,18 +90,26 @@ export function selfPrompt({ now = Date.now(), state = null, ache = null, takes 
   return [
     ...bits,
     '',
-    '用一句话说：今天我是谁？（说自己今天是什么样的人、在做什么样的事，不要形容词堆砌，不要"我是一个AI"这种。）',
-    '只输出这一句，20~40 字。',
+    '用 2-3 句话，从不同层次说说今天的我：',
+    '',
+    '**第一句**（行为层）：我今天在做什么？处理什么事？',
+    '**第二句**（状态层）：我是什么样的人/状态？（情绪、动机、特质）',
+    '**第三句**（觉察层，可选）：我意识到自己...（对自己的观察，如果有真实觉察就写）',
+    '',
+    '不要形容词堆砌，不要"我是一个AI"。',
+    '第一句必写，第二句必写，第三句如果有真实觉察就写。',
+    '总共 60-100 字。',
   ].join('\n');
 }
 
 export function parseSelf(raw) {
   const t = String(raw ?? '')
     .replace(/\s+/g, ' ')
-    .replace(/^["“「]|["”」]$/g, '')
+    .replace(/^[“”「]|[“”」]$/g, '')
     .trim();
   if (t.length < 6) return '';
-  return t.slice(0, 80);
+  // 2024-12-11 造神计划：支持更长的多句陈述（从80字扩展到150字）
+  return t.slice(0, 150);
 }
 
 export function saveSelf(text, { now = Date.now(), basis = '' } = {}) {

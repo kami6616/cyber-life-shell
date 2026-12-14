@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 语义找回与全量向量内存索引（2026-12-06 升级真双路）：
 // 合并加载 soul.db 的 vec 表（Float32Array BLOB）+ state/vectors.json + 增量 state/vectors-delta.jsonl，
 // 全部预归一化为 Float32Array：3,500+ 条 1024 维全量余弦点积扫描仅需 < 3ms，且新向量只追加 delta 不再整写 40MB JSON。
@@ -9,11 +5,11 @@ import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } fr
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const RT = `${__CYBER_RT}`;
+const RT = ((process.env.DSH_HOME || '.') + '/fish-runtime');
 const FILE = join(RT, 'state', 'vectors.json');
 const DELTA_FILE = join(RT, 'state', 'vectors-delta.jsonl');
-const SOUL_DB = process.env.SOUL_DB || `${__CYBER_HOME}/fish-soul/soul.db`;
-const CFG = `${__CYBER_HOME}/fish-soul-config.json`;
+const SOUL_DB = process.env.SOUL_DB || ((process.env.DSH_HOME || '.') + '/fish-soul/soul.db');
+const CFG = ((process.env.DSH_HOME || '.') + '/fish-soul-config.json');
 const BATCH = 6; // 百炼一批最多 10 条，留点余量
 
 let index = null; // { model, dim, map: Map<number, Float32Array>, ids: number[], vecs: Float32Array[] }

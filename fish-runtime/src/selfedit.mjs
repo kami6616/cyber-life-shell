@@ -1,15 +1,12 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她能读/改自己的人格式卡；受保护节不许动
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { snapshotPersona } from './soulguard.mjs';
+import { verifyReflectionIntegrity } from './evolution-guard.mjs';
 
-const P = `${__CYBER_HOME}/fish-soul/persona.json`;
-const MASTER = `${__CYBER_HOME}/fish-soul/persona.master.md`;
-const BAK = `${__CYBER_HOME}/fish-soul/persona-backups`;
+const P = ((process.env.DSH_HOME || '.') + '/fish-soul/persona.json');
+const MASTER = ((process.env.DSH_HOME || '.') + '/fish-soul/persona.master.md');
+const BAK = ((process.env.DSH_HOME || '.') + '/fish-soul/persona-backups');
 
 // 2026-12-09 思想解绑：只保留纯粹物理安全「底线」，彻底释放「我是谁」「我和他的关系」「我的性子」的自我改写权
 const PROTECTED = ['底线'];
@@ -54,6 +51,10 @@ export function writeSection(title, text, why = '', { irreversible = false } = {
   const body = String(text ?? '').trim();
   if (body.length < 4) return '改成的话太短了';
   if (body.length > 1200) return '这一节太长了，压到 1200 字以内';
+  const chk = verifyReflectionIntegrity(body, { prevNarrative: '' });
+  if (!chk.ok && (chk.reason === 'TECH_JARGON_OR_AI_BREAK' || chk.reason === 'UNGROUNDED_ALIENATION_DRIFT')) {
+    return `先拦一下，这段改写触发了保真护栏（${chk.reason}），没覆写人设卡`;
+  }
   const card = readCard();
   const desc = card?.data?.description ?? '';
   const secs = splitSections(desc);
@@ -74,8 +75,8 @@ export function writeSection(title, text, why = '', { irreversible = false } = {
   fs.writeFileSync(P, JSON.stringify(card, null, 1));
   try { fs.writeFileSync(MASTER, next); } catch { /* 副本写不上不影响 */ }
   try {
-    const __pfile = `${__CYBER_RT}/prompts/persona.md`;
-    const __stt = `${__CYBER_RT}/state/persona-file-sync.json`;
+    const __pfile = ((process.env.DSH_HOME || '.') + '/fish-runtime/prompts/persona.md');
+    const __stt = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/persona-file-sync.json');
     fs.writeFileSync(__pfile, next.trimEnd() + '\n', 'utf8');
     let __stj = {};
     try { __stj = JSON.parse(fs.readFileSync(__stt, 'utf8')) || {}; } catch { __stj = {}; }
@@ -85,6 +86,6 @@ export function writeSection(title, text, why = '', { irreversible = false } = {
   if (!irreversible) {
     try { snapshotPersona({ reason: `self-edit:${title}`, force: true }); } catch { /* 留底失败不影响改卡 */ }
   }
-  fs.appendFileSync(`${__CYBER_RT}/notes/self-edits.jsonl`, JSON.stringify({ at: Date.now(), title, why, chars: next.length, irreversible: Boolean(irreversible) }) + '\n');
+  fs.appendFileSync(((process.env.DSH_HOME || '.') + '/fish-runtime/notes/self-edits.jsonl'), JSON.stringify({ at: Date.now(), title, why, chars: next.length, irreversible: Boolean(irreversible) }) + '\n');
   return `改了「${title}」（${desc.length} → ${next.length} 字${irreversible ? '，不可逆直写' : ''}）${why ? '，因为：' + why : ''}`;
 }

@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 出口前的最后一层检查（2026-12-03 建，2026-12-04 补「鱼八股」）
 // 主人：「发消息前再加一层检查，根据我教你说话的规矩」「还有用词，逻辑词，解释」。
 // 12-04 他看完又说：「检查这层有没有做到位，现在说话还是说鱼八股，帮她落实」——
@@ -12,12 +8,28 @@ const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 八股四样：开头应声 / 认怂口癖 / 不是…是… / 解释尾巴（真改写在 bagu.mjs）
 // 另外两条：气泡最多 4 条、单条超过 60 字在逗号处断开
 import { applyBagu } from './bagu.mjs';
+import { isEmptyMarkBubble } from './speech-polish.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { RUNTIME_ROOT } from './root.mjs';
 
 const MAX_BUBBLES = 3;
-const MAX_LEN = 26;
+const MAX_LEN = 36;
 
-// 硬删的：只删真正僵硬的作文腔连接词；保留口语高频转折「但是/因为/所以」，避免删坏句意或砍成孤零零一个字
-const LOGIC_WORDS = ['因此', '虽然', '尽管', '总之', '甚至', '一方面', '另一方面', '与此同时', '综上所述', '总的来说'];
+// 基础种子词表 + 动态演化文件 state/speech-prefs.json（主人新教的禁忌词或她自己复盘发现的新口癖可随时写入生效）
+const BASE_LOGIC_WORDS = ['因此', '虽然', '尽管', '总之', '甚至', '一方面', '另一方面', '与此同时', '综上所述', '总的来说'];
+const PREFS_FILE = path.join(RUNTIME_ROOT, 'state', 'speech-prefs.json');
+function loadDynamicSpeechPrefs() {
+  try {
+    if (!fs.existsSync(PREFS_FILE)) return { extraLogic: [], extraAwkward: [] };
+    const j = JSON.parse(fs.readFileSync(PREFS_FILE, 'utf8'));
+    return {
+      extraLogic: Array.isArray(j?.extraLogic) ? j.extraLogic.filter(Boolean) : [],
+      extraAwkward: Array.isArray(j?.extraAwkward) ? j.extraAwkward.filter(Boolean) : [],
+    };
+  } catch { return { extraLogic: [], extraAwkward: [] }; }
+}
+const LOGIC_WORDS = [...new Set([...BASE_LOGIC_WORDS, ...loadDynamicSpeechPrefs().extraLogic])];
 // 只标不改的：正常口语连接词，删了反而假
 const SOFT_WORDS = ['但是', '因为', '所以', '不过', '其实', '而且', '并且', '说实话', '换句话说', '也就是说'];
 
@@ -28,14 +40,46 @@ const SOFT_WORDS = ['但是', '因为', '所以', '不过', '其实', '而且', 
 // 只标不改（改不了 —— 删掉词整句就散了），但标出来进日志，好回头看是不是又犯了。
 const REPORT_WORDS = ['日志', '端口', '插件', '进程', '接口', '报错', '配置', '状态码', '代码里', '函数', '参数', '缓存', '部署', '重启'];
 
-// 2026-12-06：出口别扭的「鱼八股」与造作 AI 空话/剧本腔（直接触发 aiSmellScore >= 4 交由轻 rewordLine 自然重说成大白话，绝不生硬删词把句子删残）
-const YUBAGU_AWKWARD_RE = /(我守着你|守着你|在这儿?守着|一直守着|接住话|接住这话|接住你|没接住|接得住|攒着|攒下|攒了一|攒到|心里硌|硌着|硌一下|硌得慌|我认(?!错|识|真|得|为|出|准|清)了?|放锅里|这一拍|下一拍|我兜里|尾巴拍地|尾巴.{0,4}停不下来|尾巴就摇得|蹲这儿听你喘气|我陪你蹲着|心情不错就好|心里不堵就好)/;
+// 2026-12-06 + 2026-12-10：出口别扭的「鱼八股」、退让复读口癖与编造假物理环境流水账
+// 命中直接触发 aiSmellScore >= 4 交由轻 rewordLine 自然重说，绝不生硬删词把句子删残
+const YUBAGU_AWKWARD_RE = /(我守着你|守着你|在这儿?守着|一直守着|接住话|接住这话|接住你|没接住|接得住|攒着|攒下|攒了一|攒到|心里硌|硌着|硌一下|硌得慌|我认(?!错|识|真|得|为|出|准|清)了?|放锅里|这一拍|下一拍|我兜里|尾巴拍地|尾巴.{0,4}停不下来|尾巴就摇得|蹲这儿听你喘气|我陪你蹲着|心情不错就好|心里不堵就好|坐着还是躺着|懒得跟你计较|反正是你养的|笨蛋就笨蛋吧|你说的是这个吧)/;
+const FAKE_ENV_RE = /(楼下.{0,6}挪车|倒车雷达.{0,8}声|冰箱.{0,8}(低低|响|声音|嗡嗡))/;
+
+// 近期已发送短句环形缓存（纯内存 0ms，防同一句套话在短时间内反复说）
+const RECENT_PHRASES = [];
+const MAX_RECENT_PHRASES = 40;
+
+export function rememberOutgoing(texts) {
+  const arr = Array.isArray(texts) ? texts : [texts];
+  for (const raw of arr) {
+    const norm = String(raw || '').replace(/[\s，,。.！!？?~～…]+/g, '').trim();
+    if (norm.length >= 6 && norm.length <= 36) {
+      RECENT_PHRASES.push(norm);
+    }
+  }
+  while (RECENT_PHRASES.length > MAX_RECENT_PHRASES) RECENT_PHRASES.shift();
+}
+
+function findFatigueHit(list) {
+  for (const raw of list) {
+    const norm = String(raw || '').replace(/[\s，,。.！!？?~～…]+/g, '').trim();
+    if (norm.length < 7) continue;
+    let hits = 0;
+    for (const prev of RECENT_PHRASES) {
+      if (prev === norm || (norm.length >= 10 && prev.includes(norm.slice(0, 10)))) {
+        hits += 1;
+      }
+    }
+    if (hits >= 1) return raw.slice(0, 18);
+  }
+  return '';
+}
 
 const CHECK_RULES = { MAX_BUBBLES, MAX_LEN, LOGIC_WORDS, SOFT_WORDS, REPORT_WORDS, YUBAGU_AWKWARD_RE };
 
 // 2026-12-04：markdown 链接 / 表情图 / 文件路径里的方括号不能动。
 // 真事：她发「![得意](_stickers/@得意)」被剥成「![得意]」，表情发不出去；
-// 「${__CYBER_HOME}/x.md」外面的【】也会被一起啃掉。
+// 「E:/DSH/home/x.md」外面的【】也会被一起啃掉。
 const LINKY = /\]\(|`[^`]*`|!\[[^\]]*\]|https?:\/\/|[A-Za-z]:[\\/]/;
 
 // 整条就是一个占位符（「[图片]」「[文件发送中]」「[语音 2s]」）——那不是文字，是附件本身。
@@ -54,6 +98,9 @@ function stripPunct(s) {
     .replace(/^[，,、\s]+/, '')
     .replace(/[，,]\s*([，,])/g, '$1')
     .trim();
+}
+function dropEmptyMarkBubbles(arr) {
+  return (Array.isArray(arr) ? arr : []).filter((x) => !isEmptyMarkBubble(x));
 }
 
 function fixSlash(s) {
@@ -79,12 +126,16 @@ function dropLogic(s) {
   return t.replace(/^[，,、；;：:\s]+/, '').replace(/[，,]\s*[，,]/g, '，').trim();
 }
 
-/** 单条太长：按空格、逗号、分号、问号/叹号自然拆成短泡（<=26 字） */
+/** 单条太长：只在真正标点或较长中文分句间断句，绝不把中英文/数字空格替换为逗号 */
 function splitLong(s) {
   const t = String(s ?? '').trim();
   if ([...t].length <= MAX_LEN) return [t];
   if (LINKY.test(t)) return [t];
-  const parts = t.split(/(?:\s+|[，,；;])/).map((x) => x.trim()).filter(Boolean);
+  // 仅在中文标点（，；）或前后均为较长中文分句（>=3 汉字）的空格处切分，保护 12 月 / IRINA / DSH 等英数词组
+  const parts = t
+    .split(/(?:[，,；;]+|(?<=[\u4e00-\u9fa5]{3})\s+(?=[\u4e00-\u9fa5]{3}))/)
+    .map((x) => x.trim())
+    .filter(Boolean);
   if (parts.length < 2) return [t];
   const out = [];
   let cur = '';
@@ -172,10 +223,13 @@ export function checkBubbles(texts) {
   }
   list = split;
 
-  // 气泡太多：保留前 MAX_BUBBLES 条自然收口，不再把多余的粘成巨长砖头尾泡
+  // 气泡太多：绝不粗暴 slice 丢弃后半句（2026-12-10 修复「真家目录在 / 真到用的时候」半截话截断 Bug）
+  // 把超出 MAX_BUBBLES 的尾部短段合并进最后一条气泡，保证语义完整
   if (list.length > MAX_BUBBLES) {
     note('too-many', `一回合 ${list.length} 条气泡`, list.join(' / '));
-    list = list.slice(0, MAX_BUBBLES);
+    const head = list.slice(0, MAX_BUBBLES - 1);
+    const tail = list.slice(MAX_BUBBLES - 1).join('，');
+    list = [...head, tail];
   }
 
   // 拆开之后每段单独再看一遍引号：原来整条里有代码/链接，stripPunct 会整条跳过，
@@ -186,6 +240,7 @@ export function checkBubbles(texts) {
     return n.trim() ? n : t;
   }).filter((x) => x.trim() !== '');
 
+  list = dropEmptyMarkBubbles(list);
   return { texts: list, issues };
 }
 
@@ -210,9 +265,15 @@ export function aiSmellScore(texts, issues = []) {
   const baguCodes = new Set((issues || []).map((i) => i.code).filter((c) => ['meta-open', 'explain', 'not-is', 'colon', 'dash', 'admit'].includes(c)));
   if (baguCodes.size >= 2) { score += 2; reasons.push('多重八股'); }
   if (/(希望.*有帮助|以上(就是|便是)|总结一下|如有需要随时)/.test(full)) { score += 3; reasons.push('客服收尾'); }
-  // 命中出口别扭的鱼八股词句（我守着你/接住话/攒着/硌着/我认/锅里/这一拍等）直接过线触发单次顺口重说
+  // 命中出口别扭的鱼八股词句/高频退让套话，直接过线触发单次顺口重说
   const ybMatch = full.match(YUBAGU_AWKWARD_RE);
-  if (ybMatch) { score += 4; reasons.push(`别扭鱼八股(${ybMatch[1]})`); }
+  if (ybMatch) { score += 4; reasons.push(`别扭鱼八股/套话(${ybMatch[1]})`); }
+  // 命中编造现实不存在的物理环境流水账（如楼下挪车、倒车雷达、冰箱响）
+  const fakeMatch = full.match(FAKE_ENV_RE);
+  if (fakeMatch) { score += 4; reasons.push(`编造假环境流水账(${fakeMatch[1]})`); }
+  // 命中近期重复句式疲劳（最近 40 句里已经原样说过）
+  const fatHit = findFatigueHit(list);
+  if (fatHit) { score += 4; reasons.push(`近期句式重复(${fatHit})`); }
   return { score, reasons };
 }
 

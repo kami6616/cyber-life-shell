@@ -10,6 +10,7 @@ export const ROLES = {
   look:   { model: 'deepseek-v4.1-flash', temp: 0.5, why: '统一视觉模型：deepseek-v4.1-flash' },
   plan:   { model: 'deepseek-v4.1-flash', temp: 0.8, why: '统一规划模型：deepseek-v4.1-flash' },
   small:  { model: 'deepseek-v4.1-flash', temp: 0.4, why: '统一轻量模型：deepseek-v4.1-flash' },
+  deep:   { model: String(process.env.FISH_DEEP_MODEL || 'deepseek-v4.1-flash'), temp: 0.6, why: '电脑后台硬核任务/连续排错弹性升档岗位（可通过 FISH_DEEP_MODEL 切换强模型）' },
 };
 
 /** 2026-12-08 主人要求全岗位模型统一锁定为 deepseek-v4.1-flash，不再切到其他模型 */

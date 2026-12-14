@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 连续看 / 连续听（2026-11-25）
 // 以前她只能「看一眼」（摊开九格拼图，等于看完就走）。
 // 这里是把一个视频分成几段，隔一会儿看一帧、听一段，边看边记，
@@ -15,7 +11,7 @@ import path from 'node:path';
 import { HOME } from './config.mjs';
 import { transcribe } from './hear.mjs';
 
-const PKG = `${__CYBER_RT}/src/vendor`;
+const PKG = ((process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor');
 const VL_BASE = 'https://maas.qianwenaiapi.com/compatible-mode/v1';
 const VL_MODEL = 'qwen3-vl-plus';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';

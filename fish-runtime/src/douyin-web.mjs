@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 抖音网页（2026-11-30）：不经插件——直接连她那个专用浏览器（插件用 --remote-debugging-port 起的），
 // 用 Playwright 的 connectOverCDP 接管已登录的上下文，自己读页面。
 // 这样插件在不在都行；登录态还是同一个 profile 里的那份。
@@ -9,7 +5,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { COMMENT_BRIDGE_SOURCE, COMMENT_BRIDGE_VERSION } from './vendor/comment-bridge-source.mjs';
 
-const require = createRequire(`${__CYBER_HOME}/profiles/desktop/node_modules/`);
+const require = createRequire(((process.env.DSH_HOME || '.') + '/profiles/desktop/node_modules/'));
 let playwright = null;
 function pw() {
   if (!playwright) playwright = require('playwright-core');
@@ -399,7 +395,7 @@ async function tickAiLabel(page) {
   } catch { return false; }
 }
 
-export async function douyinPublishNote({ text, image, dry = false, shotDir = `${__CYBER_RT}/state` } = {}) {
+export async function douyinPublishNote({ text, image, dry = false, shotDir = ((process.env.DSH_HOME || '.') + '/fish-runtime/state') } = {}) {
   const body = String(text || '').trim();
   const img = String(image || '').trim();
   if (!img) return { ok: false, error: '图文得给一张图（本地路径）' };
@@ -469,7 +465,7 @@ export async function douyinPublishNote({ text, image, dry = false, shotDir = `$
 // ── 视频投稿（2026-12-01 从插件搬过来，自己走 CDP）────────────────────
 // 和图文同一套：进创作者中心上传页 → 塞文件 → 等传完 → 填描述 → 勾 AI 标记 → 发布。
 // 区别只是 tab 是「视频」，上传慢得多（几分钟），所以等待按分钟算。
-export async function douyinPublishVideo({ file, text = '', dry = false, shotDir = `${__CYBER_RT}/state` } = {}) {
+export async function douyinPublishVideo({ file, text = '', dry = false, shotDir = ((process.env.DSH_HOME || '.') + '/fish-runtime/state') } = {}) {
   const f = String(file || '').trim();
   if (f === '') return { ok: false, error: '得给我一个视频文件的路径' };
   try {
@@ -562,7 +558,13 @@ export async function douyinMyLatestPost() {
 // ── 评论：读一条作品下的评论（本地驱动）────────────────────────────────
 // 用在「看我最近作品底下有没有人说话」和「回一条」。
 export async function douyinComments(awemeId, { limit = 20 } = {}) {
-  const id = String(awemeId || '').replace(/\D/g, '');
+  let id = String(awemeId || '').replace(/\D/g, '');
+  if (!id && String(awemeId || '').trim().toLowerCase() === 'latest') {
+    const w = await douyinWorks({ limit: 1 });
+    if (!w?.ok) return w || { ok: false, error: '拉取最新作品失败' };
+    id = String(w.works?.[0]?.id || w.items?.[0]?.id || '').replace(/\D/g, '');
+    if (!id) return { ok: false, error: '主页还没查到作品' };
+  }
   if (!id) return { ok: false, error: '要作品号' };
   const c = await connect();
   if (!c.ok) return c;
@@ -613,7 +615,7 @@ let __dy = null;
 async function dyClient() {
   if (__dy) return __dy;
   try {
-    const { DouyinHttp } = await import('file:///${__CYBER_RT}/src/vendor/douyin-http.js');
+    const { DouyinHttp } = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/douyin-http.js'));
     const { loadConfig } = await import('./config.mjs');
     const cfg = loadConfig();
     __dy = new DouyinHttp({ getConfig: () => cfg.douyin ?? {}, log: () => {} });
@@ -733,7 +735,7 @@ export async function douyinPostComment(awemeId, text, { replyTo = '', replyCid 
       }
     }
     if (dry) {
-      const shot = `${__CYBER_RT}/state/comment-dry-` + Date.now() + '.png';
+      const shot = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/comment-dry-') + Date.now() + '.png';
       try { await page.screenshot({ path: shot }); } catch {}
       return { ok: true, dry: true, typed: body.slice(0, 120), replyTo: replyTo || '', shot, page: opened };
     }

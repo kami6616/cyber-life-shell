@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 卡住的时候怎么想。
 // 2026-11-30 主人：「思维模型是不是很多余」→ 做 a：删掉 16 个模型的名字和总池，
 // 只留三步，而且不叫模型：先把事实摆出来，再想一个反方，再定一个三分钟内能动手的动作。
@@ -10,7 +6,7 @@ const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { chat } from './llm.mjs'; // 2026-12-01 难判断走 think 岗（deepseek-v4-pro）
 
-const DIR = `${__CYBER_RT}/state`;
+const DIR = ((process.env.DSH_HOME || '.') + '/fish-runtime/state');
 const FILE = DIR + '/think.jsonl';
 
 /** 先看有没有事实。没有事实的想法别急着当结论。 */

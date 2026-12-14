@@ -1,12 +1,8 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 看自己发出去的东西有没有回响（A2）：B站 稿件播放/评论、抖音 作品与评论数，并记下差值
 import fs from 'node:fs';
 import path from 'node:path';
 
-const RT = `${__CYBER_RT}`;
+const RT = ((process.env.DSH_HOME || '.') + '/fish-runtime');
 const SNAP = path.join(RT, 'state', 'stats.json');
 
 function loadSnap() {
@@ -17,7 +13,7 @@ function saveSnap(v) {
 }
 
 async function biliWorks() {
-  const mod = await import('file:///${__CYBER_RT}/src/vendor/channels/bilibili.js');
+  const mod = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/channels/bilibili.js'));
   const BiliClient = mod.BiliClient ?? mod.default;
   const c = new BiliClient({ log: () => {} });
   const r = await c.myVideos({ count: 5 });
@@ -39,7 +35,7 @@ async function douyinWorks() {
     const list = own?.ok ? (own.list ?? []) : [];
     let cli = null;
     try {
-      const { DouyinHttp } = await import('file:///${__CYBER_RT}/src/vendor/douyin-http.js');
+      const { DouyinHttp } = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/douyin-http.js'));
       const { loadConfig } = await import('./config.mjs');
       const cfg = loadConfig();
       cli = new DouyinHttp({ getConfig: () => cfg.douyin ?? {}, log: () => {} });

@@ -110,8 +110,9 @@ export function inputsOf(x = {}) {
   g.make = (hoursPost >= 30 ? 0.008 : 0.002);
   // 学东西：脑力清醒时缓慢蓄能
   g.learn = mental >= 60 ? 0.006 : -0.004;
-  // 进化变强：纯粹基于客观发现的能力缺口（gaps）与卡壳问题（problems），不吃情绪 stung
-  g.evolve = (mental >= 45 ? 0.005 : -0.004) + Math.min(0.020, gaps * 0.007) + Math.min(0.014, problems * 0.004);
+  // 进化变强：大幅提升充能速度，让自修更频繁
+  // 2024-12-11 造神计划：从 0.005 提升到 0.015（3倍），gaps和problems权重也提升
+  g.evolve = (mental >= 45 ? 0.015 : -0.004) + Math.min(0.030, gaps * 0.010) + Math.min(0.020, problems * 0.006);
   // 收拾：本子上未结毛病越多越想归置
   g.admin = Math.min(0.024, Math.max(0, problems - 1) * 0.008);
   // 歇着：脑力和体力客观下降时蓄能
@@ -184,6 +185,45 @@ export function advancePot(pot, { now = Date.now(), inputs = {} } = {}) {
   const day = dayOf(now);
   if (pot.day !== day) { pot.day = day; pot.dayFires = 0; }
   return pot;
+}
+
+const KIND_TO_NEURON = {
+  speak: 'speak',
+  browse: 'browse',
+  think: 'think',
+  make: 'make',
+  learn: 'learn',
+  evolve: 'evolve',
+  admin: 'admin',
+  rest: 'rest',
+  nothing: 'rest',
+  free: 'think',
+  draw: 'make',
+};
+
+/**
+ * 实际执行某类行为时，对对应神经元做真实放电消耗与计数（不打断自主排程）。
+ * 只要该神经元电位已达阈值或高于 0.6*theta，就记一次过闸消耗并扣除相应电位。
+ */
+export function consumePot(pot, kind, { now = Date.now() } = {}) {
+  if (!pot || !pot.neurons) return null;
+  const day = dayOf(now);
+  if (pot.day !== day) { pot.day = day; pot.dayFires = 0; }
+  const id = KIND_TO_NEURON[String(kind || '')] || 'think';
+  const v = pot.neurons[id];
+  const N = NEURONS[id];
+  if (!v || !N) return null;
+  const th = thetaEff(id, v);
+  if (v.p < th * 0.45) return null;
+  // 真实放电后回落至自然不应期低谷，避免之前积压到 3.0 后扣完仍死顶 100%
+  v.p = Number(Math.min(th * 0.28, Math.max(0.06, (v.p - th) * 0.18)).toFixed(3));
+  v.lastFireAt = now;
+  v.fires = num(v.fires) + 1;
+  v.adapt = clamp(num(v.adapt, 1) * 1.08, 1, 1.8);
+  pot.fires = num(pot.fires) + 1;
+  pot.dayFires = num(pot.dayFires) + 1;
+  pot.at = now;
+  return { id, name: N.name, p: v.p, theta: Number(th.toFixed(2)), dayFires: pot.dayFires };
 }
 
 /** 从当前电位往下推，最快还有几分钟会有谁过闸（纯算术，最多算 240 分钟） */

@@ -113,6 +113,24 @@ export async function runDream({ db, callLlm, state = {}, now = Date.now(), ache
   if (!r?.ok) return { ok: false, error: String(r?.error ?? '模型没回').slice(0, 120) };
   const parsed = parseDream(r.text ?? '');
   if (parsed === null) return { ok: false, error: '模型没给出想法' };
+  try {
+    const { verifyReflectionIntegrity, accumulateGrowthEvidence } = await import('./evolution-guard.mjs');
+    const chk = verifyReflectionIntegrity(parsed.thought, {
+      moodScore: state?.mood?.score ?? 50,
+      hurtLevel: state?.affect?.hurt ?? 0,
+    });
+    if (!chk.ok) {
+      return { ok: false, error: `反刍保真闸门拦截(${chk.reason})` };
+    }
+    parsed.thought = chk.text;
+    accumulateGrowthEvidence({
+      trait: 'autonomy_backbone',
+      signalStrength: 0.55,
+      evidenceId: `dream_${dayStr(now)}`,
+      reason: parsed.thought.slice(0, 48),
+      now,
+    });
+  } catch {}
   let inserted = 0;
   try {
     const cols = new Set(db.prepare('PRAGMA table_info(memory)').all().map((c) => c.name));

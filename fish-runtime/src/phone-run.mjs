@@ -1,7 +1,4 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
+import './root.mjs';
 // 手机的进程：跟她的脑子分开跑（她睡着也照收）。由 supervise.mjs 拉起来。
 // 只做收和存，不调模型。单实例靠 state/phone.lock。
 import fs from 'node:fs';
@@ -9,7 +6,7 @@ import path from 'node:path';
 import { phoneTick, PHONE } from './phone.mjs';
 import { ownerPid as __ownerPid } from './pidlock.mjs';
 
-const ROOT = `${__CYBER_RT}`;
+const ROOT = ((process.env.DSH_HOME || '.') + '/fish-runtime');
 const STATE = path.join(ROOT, 'state');
 const LOGS = path.join(ROOT, 'logs');
 const LOCK = path.join(STATE, 'phone.lock');

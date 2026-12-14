@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 私信：B站（自己轮询 new_sessions → fetchMessages → 回） + 抖音（走插件的浏览器桥路由）
 // 规矩：只回「他/别人主动发来的、最近 24 小时的」；一天最多 DM_MAX_PER_DAY 条；对外有后果，落账。
 import fs from 'node:fs';
@@ -11,7 +7,7 @@ import path from 'node:path';
 import { stripMarkers } from './text.mjs';
 import { checkLine } from './speechcheck.mjs';
 
-const RT = `${__CYBER_RT}`;
+const RT = ((process.env.DSH_HOME || '.') + '/fish-runtime');
 const DM_FILE = path.join(RT, 'state', 'dms.json');
 export const DM = { maxPerDay: 600, freshHours: 24, pollGapMs: 90_000, maxPerConvPerDay: 12 };
 
@@ -32,7 +28,7 @@ function rollDay(d) { const t = today(); if (d.day !== t) { d.day = t; d.sent = 
 let biliClient = null;
 async function getBili() {
   if (biliClient !== null) return biliClient;
-  const mod = await import('file:///${__CYBER_RT}/src/vendor/channels/bilibili.js');
+  const mod = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/channels/bilibili.js'));
   biliClient = new mod.BiliClient({ log: () => {} });
   try { await biliClient.restore?.(); } catch {}
   return biliClient;

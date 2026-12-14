@@ -1,11 +1,7 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-12-01 主人：「检索和弹跳靠的是连线，不是关键词」。
 // 这个模块给她补上「边」：
 //   ① 星图（memory-nebula）已经算好的边——72643 条，分 keyword / semantic / entity / mentions 四类，
-//      存在 ${__CYBER_HOME}\memory-nebula\nebula.db 的 cache 表里，按节点缓存成 JSON。
+//      存在 E:\DSH\home\memory-nebula\nebula.db 的 cache 表里，按节点缓存成 JSON。
 //      节点 id 直接对得上 soul.db 的 memory.id，所以可以拿来当现成的联想网。
 //   ② 星图没有的那一层：动作边（某个工具 ↔ 某条记忆/规矩）。比如「draw ↔ 生图必须给参考图」。
 //      存在 state\edges.db，她自己也往里写（哪次用了哪条，用一回加一点权重）。
@@ -14,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const NEBULA_DB = `${__CYBER_HOME}/memory-nebula/nebula.db`;
+const NEBULA_DB = ((process.env.DSH_HOME || '.') + '/memory-nebula/nebula.db');
 const OWN_DB = path.resolve(process.cwd(), 'state', 'edges.db');
 const PREFIX = 'ev:sqlite:鱼魂记忆库:';
 

@@ -1,14 +1,10 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 注意（工作台）：跨拍留住「我手头这条线」——在弄什么、动过什么、下一步。
 // 2026-12-02 主人的话：出不来就出不来呗，先不干了，以后再说，或者求助。
 // 所以这里不设硬上限，只做三件事：记着、能撂下、能开口要人帮忙。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const DIR = `${__CYBER_RT}/state`;
+const DIR = ((process.env.DSH_HOME || '.') + '/fish-runtime/state');
 const F = path.join(DIR, 'attention.json');
 const MAX_NOTES = 30;
 const MAX_PARKED = 12;

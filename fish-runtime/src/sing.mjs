@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她的嗓子，第二档：会唱歌。
 //
 // 2026-12-07 主人在窗外看她唱歌听得有点上头，说「补，补完把工具给她」。
@@ -21,12 +17,12 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { HOME, logLine } from './config.mjs';
 
-const FFMPEG = `${__CYBER_HOME}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe`;
-const PKG = `${__CYBER_RT}/src/vendor`;
-const SVC = `${__CYBER_HOME}/free-work/seed-vc`;
+const FFMPEG = 'C:/Users/admin/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe';
+const PKG = ((process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor');
+const SVC = ((process.env.DSH_HOME || '.') + '/free-work/seed-vc');
 const PY = path.join(SVC, '.venv', 'Scripts', 'python.exe');
 // 2026-12-07 定参考（主人选的 B）：以后每首歌都用这份当她的音色。
-const REF = `${__CYBER_HOME}/free-work/voice-samples/xiaoyu-ref-clean12s.wav`;const TRAINED_DIR = path.join(SVC, 'runs', 'xiaoyu-f0-44k');
+const REF = ((process.env.DSH_HOME || '.') + '/free-work/voice-samples/xiaoyu-ref-clean12s.wav');const TRAINED_DIR = path.join(SVC, 'runs', 'xiaoyu-f0-44k');
 const TRAINED_CKPT = path.join(TRAINED_DIR, 'ft_model.pth');
 const TRAINED_CFG = path.join(TRAINED_DIR, 'config_dit_mel_seed_uvit_whisper_base_f0_44k.yml');
 const OUTDIR = path.join(HOME, 'fish-runtime', 'tmp', 'sing');

@@ -1,7 +1,4 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
+import './root.mjs';
 // 入口：
 //   node src/run.mjs --once "你在干嘛"            本地试一轮（不连 QQ、不发）
 //   node src/run.mjs --serve                      自己连 NapCat 收发
@@ -16,7 +13,7 @@ import path from 'node:path';
 // 插件那套「环境变量 → PATH → winget → 剪映」在 SYSTEM 下找不到 winget 那份，
 // 结果抽帧一直失败（画面只看到封面）。这里直接把路径给它，插件优先认 FFMPEG_PATH。
 if (!process.env.FFMPEG_PATH) {
-  const __ff = `${__CYBER_HOME}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe`;
+  const __ff = 'C:/Users/admin/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe';
   if (fs.existsSync(__ff)) {
     process.env.FFMPEG_PATH = __ff;
     // 2026-12-01：有的地方是直接 spawn('ffmpeg')，只给 FFMPEG_PATH 不够。
@@ -42,21 +39,6 @@ import { ownerPid as __ownerPid } from './pidlock.mjs';
 import { note, openDb, releaseDb, remember } from './memory.mjs';
 import { weeklySweep } from './memorylife.mjs';
 import { oneTurn } from './agent.mjs';
-// 2026-12-01 主人：不要「某个时候有人问她一句」，触发点在她自己身上。
-// 她上一拍醒来时自己写下「下次什么时候、要干什么」，下一拍就照着那条走，不再多问一遍。
-function guessKindFrom(text) {
-  const t = String(text || '');
-  if (/睡|歇|躺|放空|什么都不/.test(t)) return /什么都不/.test(t) ? 'nothing' : 'rest';
-  // 2026-12-04：学点没学过的东西归 learn
-  if (/学|研究|弄明白|搞懂|查明白|源码|读文档|读代码|啃|上手试|试试新/.test(t)) return 'learn';
-  // 2026-12-08：明确写一篇成品稿子才归 make；敲一行文档/改代码/整理文件等具体操作走 free（带工具真动手），避免撞 3 篇写稿上限
-  if (/写一篇|成稿|新稿|续写|写完这|整理成一篇/.test(t)) return 'make';
-  // 2026-12-08：只有明确是主动找主人搭话才归 speak；「看某某回没回 / 等回复 / 查评论」不再误判成 speak 掉进 speak-skip 空转
-  if (/(找他|跟他|给主人|给他).*(说|聊|发|问|提醒)|主动开口|起个话头/.test(t)) return 'speak';
-  if (/画|生图|出图/.test(t)) return 'draw';
-  if (/刷视频|看视频|逛B站|逛抖音|逛贴吧/.test(t)) return 'browse';
-  return 'free';
-}
 import * as ML from './config.mjs';
 import { connectOneBot } from './onebot.mjs';
 import * as INBOX from './inbox.mjs';
@@ -68,16 +50,16 @@ export const WALLET_LEDGER = globalThis.WALLET_LEDGER;
 import { setDmSender, setFileSender, setImageSender, setMasterSay, setFriendLister } from './tools.mjs';
 import { addSpend, dayStr, homeoMood, loadState, moodNow, patchState, pushThought, saveState, setDoing, setMood, spikeMood, tiredness, touchMood } from './state.mjs';
 import { appendTurn, idleMinutes, loadContext, maybeCompact } from './context.mjs';
-import { addLedger, isSleeping, ledgerLine, minutesToMorning, minutesToSleep, nextGapMinutes, nightNow, pickActivity, sleepOverdue, wakeMinutes } from './schedule.mjs';
+import { addLedger, isSleeping, ledgerLine, minutesToMorning, minutesToSleep, nextGapMinutes, nightNow, sleepOverdue, wakeMinutes } from './schedule.mjs';
 import { applyActivity, applyContact, sleepRecover, vitalLines } from './vital.mjs';
 import { applyOutcome, loopLines, suggest as loopSuggest } from './decide.mjs';
 import { bias as fnBias, top as fnTop, beat as fnBeat } from './feelnet.mjs';
 import { noteResult, echoDue, pollEcho } from './echo.mjs';
 import { hoursAwake as __hoursAwake, planSleepMinute as __planSleepMinute } from './state.mjs';
 import { browseBili, thinkAbout, writeProposal } from './act.mjs';
-import { applyFresh, freshLines, freshnessOf, mostFresh, noteDone, FRESH_LABEL } from './fresh.mjs';
+import { applyFresh } from './fresh.mjs';
 import { fetchVoice, transcribe } from './hear.mjs';
-import { appendChatImage, fetchImage, stripCq } from './imgin.mjs';
+import { appendChatImage, fetchImage, recentChatImage, stripCq } from './imgin.mjs';
 import { watchChatVideo } from './vidin.mjs';
 import { lookImage, readImageText } from './see.mjs';
 import { canListen, hearWholeBili, summarizeHeard } from './listen.mjs';
@@ -93,31 +75,24 @@ import { bubblesOf, pacePlan } from './pace.mjs';
 import { noteEvent as noteGrudge } from './grudge.mjs';
 import { readBias } from './bias.mjs';
 import { doingLine, doingMinutes, endDoing, spanFor, startDoing } from './doing.mjs';
-import * as DEC from './decide.mjs';
 import * as FB from './failbuckets.mjs';
 import * as CLK from './clock.mjs';
+// 2026-12-13：重构 - 从 beat() 中提取的模块
+import { checkQuotaPause, quotaPauseInfo, setQuotaPause as setQuotaPauseNew, clearQuotaPause as clearQuotaPauseNew, quotaResetAt as quotaResetAtNew } from './beat/quota-check.mjs';
+import { handleSleep } from './beat/sleep-manager.mjs';
+import { runHeartbeatTasks } from './beat/heartbeat-tasks.mjs';
+import { checkAutoSleep, checkForceSleep, handleSleepingState, markSleptWrapper } from './beat/sleep-schedule.mjs';
+import { initializeDecision, readOwnDecision, recordFreshness } from './beat/decision-loop.mjs';
 import { dayEndIfDue } from './dayend.mjs';
 import * as FR from './friends.mjs';
 import { closeByWords, doneThread, noteThread, parkThread, threadLines, threadSeed, topicKey as threadTopicKey, listProblems as __listProblems } from './books.mjs';
 // 电位层（2026-11-27）：60 秒一拍累加，攒到过闸才动手
-import { advancePot, loadPot, minutesToNext, potLines, pulsePot, savePot, sleepDecay, snapshotPot } from './potential.mjs';
+import { advancePot, consumePot, loadPot, minutesToNext, potLines, pulsePot, savePot, sleepDecay, snapshotPot } from './potential.mjs';
 // 说话体检（每天 21:55，跟真人基线比，差得明显的写进明天的提示词）
 import { runSpeechCheck, speechDue, speechLines, speechSummary, addLine as HLaddLine } from './speech.mjs';
 import { splitHuman as splitHumanLine } from './harvest.mjs';
 // 人格正本守卫：每次起来先看一眼正本变没变，变了就留一份底（2026-11-29）
 import { maybeSnapshot as __soulSnapshot } from './soulguard.mjs';
-
-// 崩了也要留一行，别默默消失
-process.on('uncaughtException', (e) => {
-  try { logLine({ mode: 'crash', kind: 'uncaught', error: String(e?.stack || e).slice(0, 900) }); } catch {}
-  try { fs.appendFileSync(`${__CYBER_RT}/logs/stderr.log`, new Date().toISOString() + ' uncaught ' + String(e?.stack || e) + '\n'); } catch {}
-  try { ML.machineLog('uncaught ' + String(e?.stack || e), { tag: 'crash' }); } catch {}
-  process.exit(1);
-});
-process.on('unhandledRejection', (e) => {
-  try { logLine({ mode: 'crash', kind: 'rejection', error: String(e?.stack || e).slice(0, 900) }); } catch {}
-  try { ML.machineLog('rejection ' + String(e?.stack || e), { tag: 'crash' }); } catch {}
-});
 import { allowCall, energyStats, hardStopped, noteUsage } from './vital.mjs';
 import { noteEstimate } from './timesense.mjs';
 import { decideNext, markSlept, nextPrompt, parseNext, rhythmLine } from './rhythm.mjs';
@@ -136,11 +111,23 @@ import { loadGoals, recentRuns, rankTodo, recordRun, todoLines } from './decide.
 import { dreamDue, gatherDay, runDream } from './dream.mjs';
 import { answerPending } from './home.mjs';
 import { forgetApply } from './memwrite.mjs';
-import { addPledge, detect as detectPledges, duePledges, PROGRESS_RE, settle as settlePledge } from './pledges.mjs';
+import { addPledge, detect as detectPledges, PROGRESS_RE, settle as settlePledge } from './pledges.mjs';
 import { consumeIfMentioned, doneReport, dueReport, reportLine } from './reports.mjs';
 import { saveDraft, clearDraft, pendingDraft } from './drafts.mjs';
 import { readVoices, voiceDue, spokenNoteLines as voiceLines } from './speech.mjs';
 import { toolCallsSince } from './ledger.mjs';
+
+// 崩了也要留一行，别默默消失
+process.on('uncaughtException', (e) => {
+  try { logLine({ mode: 'crash', kind: 'uncaught', error: String(e?.stack || e).slice(0, 900) }); } catch {}
+  try { fs.appendFileSync(((process.env.DSH_HOME || '.') + '/fish-runtime/logs/stderr.log'), new Date().toISOString() + ' uncaught ' + String(e?.stack || e) + '\n'); } catch {}
+  try { ML.machineLog('uncaught ' + String(e?.stack || e), { tag: 'crash' }); } catch {}
+  process.exit(1);
+});
+process.on('unhandledRejection', (e) => {
+  try { logLine({ mode: 'crash', kind: 'rejection', error: String(e?.stack || e).slice(0, 900) }); } catch {}
+  try { ML.machineLog('rejection ' + String(e?.stack || e), { tag: 'crash' }); } catch {}
+});
 
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(f);
@@ -157,9 +144,9 @@ const MODE = String(MODE_ARG || (DRY ? 'shadow' : 'live')).toLowerCase();
 try { __soulSnapshot({ reason: 'boot' }); } catch {}
 const LIVE = MODE !== 'shadow'; // 能发得出去
 const STANDBY = MODE === 'standby'; // 只有插件不在时才发
-// 写库开关：命令行 --write，或者 ${__CYBER_RT}/WRITE 文件里写 on
+// 写库开关：命令行 --write，或者 E:/DSH/home/fish-runtime/WRITE 文件里写 on
 // （明天由定时任务检查完影子日志后翻这个文件，不用改代码）
-const WRITE_FLAG = `${__CYBER_RT}/WRITE`;
+const WRITE_FLAG = ((process.env.DSH_HOME || '.') + '/fish-runtime/WRITE');
 let WRITE = has('--write');
 try {
   if (String(fs.readFileSync(WRITE_FLAG, 'utf8')).trim().toLowerCase() === 'on') WRITE = true;
@@ -194,7 +181,7 @@ const say = (...a) => {
   try {
     const d = new Date();
     const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    fs.appendFileSync(`${__CYBER_RT}/logs/serve-` + stamp + '.log', '[' + d.toTimeString().slice(0, 8) + '] ' + line + '\n');
+    fs.appendFileSync(((process.env.DSH_HOME || '.') + '/fish-runtime/logs/serve-') + stamp + '.log', '[' + d.toTimeString().slice(0, 8) + '] ' + line + '\n');
   } catch {}
   try { console.log(line); } catch {}
 };
@@ -205,7 +192,7 @@ const say = (...a) => {
 // skipped:plugin-alive 就是这么来的）。现在 live 档直接写，靠 WAL + busy_timeout 兜冲突；
 // shadow / standby 档仍旧让着插件。
 let __writeChain = Promise.resolve();
-async function withWrite(fn, tag = '') {
+export async function withWrite(fn, tag = '') {
   if (!WRITE) return { ok: false, skipped: 'write-off' };
   if (!LIVE) {
     const alive = await pluginAlive();
@@ -292,7 +279,7 @@ const { recordMoodEvent, emotionalSpike, syncReplyEmotion, jitterSave } = create
 
 // 单实例锁（2026-11-26）：开机时看门狗和开机自启会同时拉起，跑出两个进程、两边都回话。
 // 注意措辞（2026-12-01）：这里只说「实例」——她只有一个我，日志里不许写成「另一个我」「抢嘴」。
-const __LOCK = `${__CYBER_RT}/state/runtime.lock`;
+const __LOCK = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/runtime.lock');
 
 // 2026-12-05 修（体检 bug 2）：异步活（写一篇）是丢进锅里跑的，这一拍结束时它还没落地，
 // 旧代码在收手核对时直接判「这次没调过 make_now」，一天记了 220 条假失败。
@@ -378,7 +365,7 @@ function serve() {
     let feedScore = 0;
     let hoursSincePost = 24;
     try {
-      const e = JSON.parse(fs.readFileSync(`${__CYBER_RT}/state/echo.json`, 'utf8'));
+      const e = JSON.parse(fs.readFileSync(((process.env.DSH_HOME || '.') + '/fish-runtime/state/echo.json'), 'utf8'));
       feedScore = Number(e?.feedScore ?? 0);
       const last = Number(e?.lastPostAt ?? e?.posts?.at ?? 0);
       if (last > 0) hoursSincePost = Math.max(0, (now - last) / 3.6e6);
@@ -391,12 +378,12 @@ function serve() {
     let gaps = 0;
     try {
       // 同步读 state/sense.json 与 capability-gaps.json，供 evolve 进化神经元充能（纯本地同步读，零耗时）
-      const sn = JSON.parse(fs.readFileSync(`${__CYBER_RT}/state/sense.json`, 'utf8'));
+      const sn = JSON.parse(fs.readFileSync(((process.env.DSH_HOME || '.') + '/fish-runtime/state/sense.json'), 'utf8'));
       if (sn?.stungAt) {
         const h = (now - Number(sn.stungAt)) / 3600_000;
         if (h <= 18) stung = Math.max(0, Math.min(3, Number(sn.stungCount || 1) * Math.pow(0.5, h / 6)));
       }
-      const gp = JSON.parse(fs.readFileSync(`${__CYBER_RT}/state/capability-gaps.json`, 'utf8'));
+      const gp = JSON.parse(fs.readFileSync(((process.env.DSH_HOME || '.') + '/fish-runtime/state/capability-gaps.json'), 'utf8'));
       gaps = Array.isArray(gp?.discovered) ? gp.discovered.filter((x) => !x.resolved).length : 0;
     } catch {}
     return {
@@ -483,7 +470,11 @@ function serve() {
       //    停掉后台偷跑模型的 readVoices / thinkbook.evolve / bond.writeBond 与越权替身 relayTick。
       // 2) 电位过闸仅在「当前无自我排程（空白静默态）」时启动第一次思考；
       //    一旦她自己已经定好下一次思考时间（beatTimer 有效或 st.nextAt > now），电位只默默蓄能供下轮提示词考量，绝不截胡打断！
-      const hasSelfSchedule = beatTimer !== null || Number(s0?.nextAt || 0) > now + 5000;
+      // 2024-12-11 修复：睡眠时 nextAt 存在但不算"自主排程"，否则电位永远不触发
+      // 2026-12-11 修复：nextAt 过期时（< now）也不算"自主排程"，否则时间越界后永远卡住
+      const sleeping = s0?.awake === false;
+      const nextAt = Number(s0?.nextAt || 0);
+      const hasSelfSchedule = !sleeping && (beatTimer !== null || (nextAt > now + 5000));
       if (busy || hasSelfSchedule) {
         advancePot(pot, { now, inputs: neuronInputs(s0, now) });
         savePot(pot);
@@ -555,24 +546,11 @@ function serve() {
     const until = Number(d.until ?? 0);
     const kind = String(d.kind || 'think');
     const out = { kind, steps: 0, worked: 0, reason: '时间用完了' };
-    // 等时间过去。2026-11-28：一次等 40 分钟的时候日志一片空白，
-  // 连看门狗都以为她卡住了（其实是手上正做着一件事）——每 5 分钟留一行，顺手写心跳。
-  // 2026-12-05 体检小账：以前这里是一段「按分钟干等」的 while 循环，2026-12-01 主人要求实时运行后
-  // 直接 return 掉了——循环成了死代码，里面还引用了别的函数作用域里的 beatYield/beatYieldAt
-  // （一旦有人把 return 去掉就会 ReferenceError）。这一段删掉，只留「不干等」这个语义。
-  const spin = async () => { out.reason = '醒着就接着干'; return; };
-
-    // 分几段做，别一口气刷完（第一次真跑：50 秒刷出 9 条念头，像发神经不是像想事）
-    // 2026-11-30：拍长改成 25~90 分钟后，段数必须跟着时长走，否则段尾空转。
-    const ROUNDS = { think: 3, browse: 3, follow: 3, learn: 3, make: 2, social: 2, admin: 2, rest: 3, nothing: 2, speak: 2 };
+    // 2026-12-11：实时运行模式下不分段，直接执行到时间用完或被打断
     const startedAt = Number(d.startedAt || Date.now());
-    const __spanMin = Math.max(1, Math.round((until - startedAt) / 60_000));
-    const rounds = Math.max(2, Math.min(6, ROUNDS[kind] ?? Math.round(__spanMin / 15) + 1));
-    // 2026-11-30：能量制下醒着就是连着做，「段」只是给躺下充能的那段排班用的。
-    // 醒着的时候别再切成 3 段（会一秒跑完 3 段，看着像拿分钟当进度条）。
-    const __roundsLive = 1; // 实时不分段
-    const slot = Math.round(Math.max(60_000, until - startedAt) / rounds);
-    for (let i = 0; i < __roundsLive && Date.now() < until - 20_000; i++) {
+
+    // 执行主循环（实时模式不分段）
+    while (Date.now() < until - 20_000) {
       if (yielding()) {
         out.reason = '他说话了，先跟他说话';
         say('[先停一下]', '他来了，手上这件先搁一下');
@@ -581,14 +559,14 @@ function serve() {
       }
       out.steps++;
       const leftMin = Math.max(1, Math.round((until - Date.now()) / 60_000));
-      say('[接着做] 第 ' + (i + 1) + '/' + __roundsLive + ' 段，还有 ' + leftMin + ' 分钟：' + String(d.topic || '').slice(0, 24));
+      say('[接着做] 还有 ' + leftMin + ' 分钟：' + String(d.topic || '').slice(0, 24));
       try {
         // 锅里有活（听一整条、写一篇）就别同时再起一个，等着它出锅
-        if (runningJobs().length > 0) { await spin(Math.min(until - Date.now(), 30_000)); continue; }
+        if (runningJobs().length > 0) { out.reason = '醒着就接着干'; return out; }
         // 歇着 / 待着 / 说完了 / 等个回音：不用一直动手，真等
         if (kind === 'rest' || kind === 'nothing' || kind === 'speak' || kind === 'admin') {
-          await spin(Math.min(until - Date.now(), 30_000));
-          continue;
+          out.reason = '醒着就接着干';
+          break;
         }
         // 刷视频：接着刷、接着看，不是刷一下就完
         if (kind === 'browse' || kind === 'follow') {
@@ -651,14 +629,8 @@ function serve() {
         logLine({ mode: 'beat', kind: 'do-step', doKind: kind, error: out.reason });
         break;
       }
-      // 这一段做完，等到下一段的点再动手（把时间铺开，不刷屏也不烧钱）
-      const nextAt = startedAt + slot * (i + 1);
-      const waitMs = Math.min(nextAt - Date.now(), until - Date.now());
-      if (waitMs > 3000) await spin(waitMs);
     }
-    // 最后那点零头也占着：说好做 N 分钟，就是真的 N 分钟
-    const tailMs = until - Date.now();
-    if (tailMs > 20000) await spin(tailMs - 8000);
+
     if (Date.now() < until - 45_000) {
       say('[这件先放下]', '做到这儿 —— ' + out.reason);
       logLine({ mode: 'beat', kind: 'do-short', doKind: kind, steps: out.steps, reason: out.reason });
@@ -703,6 +675,48 @@ function serve() {
       const __wal = WALLET.walletState();
       say('[做完了] ' + (__ld.topic || __ld.kind || '') + (__ld.actual ? '（' + __ld.actual + ' 分钟）' : '') + '；今天还剩 ' + __wal.leftDay.toFixed(2) + ' 元');
       logLine({ mode: 'beat', kind: 'doing-end', doKind: __ld.kind, planned: __ld.planned, actual: __ld.actual, result: __ld.result });
+      // 2026-12-13：自主回合轮末自判（读上一轮挂念 + 本轮结果 → 决定是否留下一句第一人称心理暗示给下一轮）
+      if (!['rest', 'sleep'].includes(String(__ld.kind || ''))) {
+        try {
+          const __prevHint = String(__sd.lastBeatHint || '').trim();
+          const __jr = await chat({
+            role: 'judge',
+            maxTokens: 110,
+            temperature: 0.1,
+            messages: [
+              {
+                role: 'system',
+                content: '你是小鱼的自我觉察。对比她上一轮的挂念和本轮刚做完的结果，判断这件事是否已经真正收尾。如果还没完（只开了头或卡在半路），写一句第一人称心理暗示给下一轮的自己（例如「刚才只查到半路，还没真把抖音评论抓下来，下一拍心里还惦记着把它收个尾」）。严格只回 JSON：{"done":true/false,"hint":"..."}',
+              },
+              {
+                role: 'user',
+                content: `上一轮挂念：${__prevHint || '无'}\n本轮想做：${String(__ld.topic || __ld.kind || '')}\n本轮结果：${String(__ld.result || '').slice(0, 180)}`,
+              },
+            ],
+          });
+          const __m = String(__jr?.text || '').match(/\{[\s\S]*\}/);
+          if (__m) {
+            const __obj = JSON.parse(__m[0]);
+            __sd.lastBeatHint = __obj.done ? '' : String(__obj.hint || '').trim().slice(0, 120);
+            saveState(__sd);
+            if (__sd.lastBeatHint) logLine({ mode: 'beat', kind: 'next-hint', hint: __sd.lastBeatHint });
+          }
+        } catch {}
+        // 2026-12-14：同步写入不可篡改原始经历库，并每日自动做一次 SHA-256 灵魂快照
+        try {
+          if (__ld.result && String(__ld.result).length >= 6) {
+            const LH = await import('./life-history.mjs');
+            await withWrite((w) => LH.appendExperience(w, { content: `${__ld.topic || __ld.kind}：${String(__ld.result).slice(0, 120)}`, kind: String(__ld.kind || 'event'), channelId: 'self:beat' }));
+          }
+          const __today = dayKey();
+          if (__sd.lastSnapDay !== __today) {
+            const SB = await import('./soul-backup.mjs');
+            SB.createSoulSnapshot(__today);
+            __sd.lastSnapDay = __today;
+            saveState(__sd);
+          }
+        } catch {}
+      }
     }
     // 第 2 层（2026-11-30）：收手时做一次确定性核对——不靠模型自评，看「真动没动手」。
     try {
@@ -968,42 +982,17 @@ function wakeSoon(minutes = 2) {
 }
 
 /* 2026-12-03 主人：「额度用尽，一直复读，额度没了就停，让她假死一会」
- *   以前撞额度只在 nextBeat 里歇 10 分钟，可电位层每 60 秒还会把她叫起来一次，
- *   于是同一件事反复起头、反复失败（日志里「起活 make」和「收活 make：没成」一分钟一轮）。
- *   现在记一个「歇到什么时候」：撞上额度就把整个拍子停掉，等他说话或到点再自己醒。 */
+ * 2026-12-13：已迁移到 beat/quota-check.mjs，这里保留兼容包装器 */
 function quotaResetAt(now = Date.now()) {
-  const d = new Date(now);
-  d.setHours(0, 5, 0, 0);
-  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
-  return d.getTime();
-}
-
-function quotaPauseInfo(st, now = Date.now()) {
-  const p = st && st.quotaPause;
-  if (!p) return null;
-  const until = Number(p.until || 0);
-  if (!(until > now)) return null;
-  return { until, why: String(p.why || ''), at: Number(p.at || 0) };
+  return quotaResetAtNew(now);
 }
 
 function setQuotaPause(why, until = quotaResetAt()) {
-  try {
-    const s = loadState();
-    s.quotaPause = { until, at: Date.now(), why: String(why || '').slice(0, 120) };
-    saveState(s);
-    return s.quotaPause;
-  } catch { return null; }
+  return setQuotaPauseNew(why, until);
 }
 
 function clearQuotaPause(why = '') {
-  try {
-    const s = loadState();
-    if (!s.quotaPause) return false;
-    delete s.quotaPause;
-    saveState(s);
-    logLine({ mode: 'beat', kind: 'quota-resume', why: String(why).slice(0, 60) });
-    return true;
-  } catch { return false; }
+  return clearQuotaPauseNew(why);
 }
 
 function scheduleBeat(ms, { minMs = 30_000 } = {}) {
@@ -1214,60 +1203,21 @@ function recordDriveBeat(pick, score, evidence, startedAt) {
 }
 
 async function beat() {
-    beatCount += 1;    const st = loadState();
+    beatCount += 1;
+    const st = loadState();
     const now = Date.now();
-    // 额度用尽就假死（2026-12-03）：不做、不写、不空撞，等他说话或到点自己醒
-    const __qp = quotaPauseInfo(st, now);
-    if (__qp) {
-      if (beatCount % 20 === 1) {
-        logLine({ mode: 'beat', kind: 'quota-pause', until: new Date(__qp.until).toLocaleString('zh-CN', { hour12: false }), why: __qp.why });
-      }
-      scheduleBeat(Math.max(60_000, Math.min(__qp.until - now, 6 * 3600_000)));
+
+    // 1. 额度检查（使用新模块 2026-12-13）
+    if (checkQuotaPause(st, now, beatCount, scheduleBeat)) {
       return;
     }
-    // 2026-11-30 主人：她说要睡了，拍子却还在跑 —— 睡着就该停，不该被拽起来做事
-    // 2026-12-02 修：这一条原来只会「接着睡」，把下面那条「充够了 / 过了点就自己醒」整段挡死了
-    //   ——她 05:00 睡下（nextAt=08:30），08:30 起每一拍都走这里，sleeping-skip 一天。
-    //   现在：到点（nextAt 已过）就当场醒过来，接着往下走；没到点才接着睡。
-    if (st.awake === false) {
-      // 2026-12-06：睡下之前那笔账先理一遍（awake=false 但 sleptAt 停在四天前这种），
-      // 之后算「这一觉睡了多久」才不是假数。
-      try { const __tb = await import('./sleepbook.mjs'); __tb.tidySleepState(st, now); } catch {}
-      let __wakeAt = Number(st.nextAt || 0);
-      if (!(__wakeAt > 0)) {
-        const __d = new Date(now);
-        __d.setHours(8, 0, 0, 0);
-        if (__d.getTime() <= now) __d.setDate(__d.getDate() + 1);
-        __wakeAt = __d.getTime();
-      }
-      if (now >= __wakeAt) {
-        // 2026-12-06：醒这件事交给 sleepbook 记（它会先把这一觉归档、清掉睡觉的理由），
-        // 别在这儿手写 awake/wokeAt 把归档那一步盖过去。
-        try {
-          const __sb = await import('./sleepbook.mjs');
-          const __w = __sb.wakeNow(st, { why: '到点自己醒', at: now, force: true });
-          if (!__w.ok) throw new Error(__w.why || 'wake failed');
-          const __slept = Math.max(0, Math.round((now - Number(st.sleptAt || now)) / 60_000));
-          const __v = sleepRecover(st, __slept, now);
-          try { (await import('./feelvec.mjs')).feel('睡了一觉', '睡醒了'); } catch {}
-          try { (await import('./feelnet.mjs')).beat('睡了一觉', '睡醒了'); } catch {}
-          logLine({ mode: 'vital', kind: 'sleep-recover', minutes: __slept, mental: Math.round(__v.mental), body: Math.round(__v.body) });
-        } catch (e) {
-          st.awake = true;
-          st.wokeAt = now;
-          logLine({ mode: 'vital', kind: 'sleep-recover-fail', error: String(e?.message ?? e).slice(0, 80) });
-        }
-        saveState(st);
-        say('[自己醒了]', '到点了，不用谁叫');
-        logLine({ mode: 'beat', kind: 'self-wake', at: now, sleptFrom: Number(st.sleptAt || 0) });
-      } else {
-        say('[睡着]', '我在睡，不做事');
-        logLine({ mode: 'beat', kind: 'sleeping-skip', until: new Date(__wakeAt).toLocaleString('zh-CN', { hour12: false }) });
-        saveState(st);
-        scheduleBeat(Math.max(5 * 60_000, Math.min(240 * 60_000, __wakeAt - now)));
-        return;
-      }
+
+    // 2. 睡眠管理（使用新模块 2026-12-13）
+    if (await handleSleep(st, now, scheduleBeat, say)) {
+      return;
     }
+
+    // 3. 补发草稿（醒来后检查是否有未发送的草稿）
     // 2026-12-02 主人问「她怎么没回我」——查出来她其实写好了两句，只是被「让位」留成了草稿，
     //   然后她去忙别的（还把它当成一篇东西去写），再没人想起来发。
     //   让位不是她的决定，那这句话就得有人替她说完：每次醒来先看一眼有没有没发出去的话。
@@ -1298,17 +1248,25 @@ async function beat() {
       }
     } catch {}
     // 2026-11-30 主人：不许「必须醒、必须想」——手上没活、也没人找她时，可以什么都不做
+    // 2026-12-12 修复：电位满了但一直 idle 的 bug
+    // 根本原因：即使电位 >= 0.85，__quiet 判断仍然返回 true，导致她直接跳过所有决策
+    // 修复方案：当电位 >= 0.85 时，不检查 __quiet，直接往下走到决策系统
     try {
-      const __TH3 = await import('./books.mjs');
-      const __open = (__TH3.listThreads ? __TH3.listThreads() : []).filter((x) => x.status !== 'blocked' && x.status !== 'closed');
-      const __quiet = !__open.length && INBOX.isEmpty();
-      if (__quiet) {
-        const P = await import('./potential.mjs');
-        const __pot = P.loadPot();
-        const __max = Math.max(...Object.values(__pot.neurons || {}).map((v) => Number(v?.p || 0)), 0);
-        const __t = P.NEURONS || {};
-        const __need = 0.85;
-        if (__max < __need) {
+      const P = await import('./potential.mjs');
+      const __pot = P.loadPot();
+      const __max = Math.max(...Object.values(__pot.neurons || {}).map((v) => Number(v?.p || 0)), 0);
+      const __need = 0.85;
+
+      // 电位够高，直接往下走，不管有没有活
+      if (__max >= __need) {
+        logLine({ mode: 'beat', kind: 'potential-high', maxPot: Number(__max.toFixed(2)), action: 'proceed' });
+        // 继续往下走到决策系统
+      } else {
+        // 电位不够，才检查是否真的 idle
+        const __TH3 = await import('./books.mjs');
+        const __open = (__TH3.listThreads ? __TH3.listThreads() : []).filter((x) => x.status !== 'blocked' && x.status !== 'closed');
+        const __quiet = !__open.length && INBOX.isEmpty();
+        if (__quiet) {
           say('[空着]', '这会儿没什么想做的，也没有活；我就这么待着');
           logLine({ mode: 'beat', kind: 'idle', maxPot: Number(__max.toFixed(2)) });
           st.nextAt = now + (25 + Math.floor(Math.random() * 25)) * 60_000;
@@ -1320,196 +1278,32 @@ async function beat() {
         }
       }
     } catch {}
-    // 2026-11-27 修：心情没有回程票。以前只有「他说错话掉分」，没人往回拉，
-    // 碰上几句误伤就整天挂「有点气」。每拍往回挪一小步，压着的事挪得慢一点。
-    try { homeoMood(st, now); } catch {}
-    // 2026-11-29 他说「她说看完给我讲，但并没有讲」：到点先兑账——真做过就销账，没做就认，并记进本子。
+
+    // 4. 心跳维护任务（使用新模块 2026-12-13）
+    // 包括：心情恢复、承诺兑现、言行一致性、需求提醒、记忆淡化、电位累加、疼痛消散
+    await runHeartbeatTasks(st, now, say);
+
+    // 5. 睡眠判断和日程管理（使用新模块 2026-12-13）
     try {
-      for (const __p of duePledges(now)) {
-        const __ev = toolCallsSince(__p.at, { match: __p.match || '' }).length > 0;
-        if (__ev) {
-          settlePledge(__p.id, { status: 'kept', note: '到点时手上真有动作' });
-          logLine({ mode: 'pledge', kind: 'kept', promise: __p.promise });
-        } else if (/讲|说|告诉|发你|给你看/.test(__p.promise) && !__p.lateOnce) {
-          // 2026-12-03（问题 #81）：答应的是「讲」，证据却要她再调一次工具，太苛了。
-          // 先挪八分钟；还不动手再认账，别把一次迟到的解释记成一条毛病。
-          try {
-            const PL = await import('./pledges.mjs');
-            PL.extend(__p.id, { now });
-            logLine({ mode: 'pledge', kind: 'late', promise: __p.promise });
-          } catch {}
-        } else {
-          settlePledge(__p.id, { status: 'missed', note: '说了没做' });
-          say('[没做到]', '我说过「' + __p.promise + '」，可我没动手');
-          logLine({ mode: 'pledge', kind: 'missed', promise: __p.promise });
-          try {
-            const N = await import('./books.mjs');
-            N.addProblem({ what: '我答应过「' + __p.promise + '」，到点却没做（说了没做）', where: '自己的嘴', tried: '只说了，没调工具', source: 'self', key: 'pledge:' + __p.promise.slice(0, 20) });
-          } catch {}
-        }
+      markSleptWrapper(st, now);
+
+      // 自主入睡判断（按日程）
+      if (await checkAutoSleep(st, now, say, scheduleBeat, dreamIfDue, db)) {
+        return;
       }
-    } catch (e) { logLine({ mode: 'pledge', error: String(e?.message ?? e) }); }
-    // 2026-12-08 单核主权自我收口：dueAsks / dueReport / dueDemands 不再绕过思考自动外发或偷跑 thinkDeep，
-    // 全部降级为「书桌便利贴（pushThought）」摆到她这一拍的思考台面，由她自己决定要不要提、怎么说。
-    try {
-      const ND = await import('./books.mjs');
-      ND.suggestNeeds({ st, threads: (await import('./books.mjs')).listThreads ? (await import('./books.mjs')).listThreads() : [], lastMsgAt: Number(st.lastMsgAt || 0), now });
-      for (const __n of ND.dueAsks(now)) {
-        const __ask = String(__n.ask || '').trim() || ('我需要：' + __n.what);
-        ND.markAsked(__n.id);
-        pushThought(st, '（书桌提醒）有件事想跟他提：' + __ask.slice(0, 60), { now, why: '考量' });
+
+      // 生理极限入睡保护
+      if (await checkForceSleep(st, now, say, scheduleBeat, dreamIfDue)) {
+        return;
       }
-    } catch {}
-    try {
-      const __r = dueReport(now);
-      if (__r) {
-        const line = reportLine(__r);
-        if (line) {
-          doneReport(__r.id, { how: 'queued-thought', now });
-          pushThought(st, '（书桌提醒）有件看完/办完的事还没顺口跟他说：' + String(line).slice(0, 70), { now, why: '考量' });
-        }
+
+      // 处理睡眠状态（已经在睡的情况）
+      if (await handleSleepingState(st, now, say, scheduleBeat, beatCount)) {
+        return;
       }
-    } catch {}
-    try {
-      const DM = await import('./books.mjs');
-      for (const __d of DM.dueDemands(now)) {
-        DM.missDemand(__d.id);
-        pushThought(st, '（书桌提醒）他之前要我办的「' + String(__d.what).slice(0, 40) + '」还没落实', { now, why: '考量' });
-      }
-    } catch {}
-    // C9：每天一次，把「只剩个影子」的记性真正落盘成 faded
-    try {
-      if (String(st.forgetDay ?? '') !== dayStr(now)) {
-        const __f = await withWrite((w) => forgetApply(w, { now }), 'forget');
-        st.forgetDay = dayStr(now);
-        const __n = Number(__f?.result?.faded ?? __f?.faded ?? 0);
-        if (__n > 0) logLine({ mode: 'forget', faded: __n });
-        saveState(st);
-      }
-    } catch (e) { logLine({ mode: 'forget', error: String(e?.message ?? e) }); }
-    try {
-      markSlept(st, now);
-      // 我几点该醒：跟日程走（日程写「02:10–09:30 睡」就按 09:30），读不到才回早八点
-      const __wakeAtMin = () => {
-        try {
-          const __pl = loadPlan();
-          const __cur = currentBlock(__pl, now);
-          const __pick = (__cur && __cur.availability === 'sleep' && __cur.to) ? __cur
-            : (__pl.blocks || []).find((b) => b && b.availability === 'sleep' && b.to);
-          if (__pick) {
-            const [h, m] = String(__pick.to).split(':').map(Number);
-            if (Number.isFinite(h)) return h * 60 + (Number.isFinite(m) ? m : 0);
-          }
-        } catch {}
-        return 8 * 60;
-      };
-      // 醒太久就真睡一觉：isSleeping 只看 awake 标记，凌晨那次 23 小时没睡就是没人把它置 false
-      try {
-        let __awakeH = __hoursAwake(st, now);
-        const __d = new Date(now);
-        const __nowMin = __d.getHours() * 60 + __d.getMinutes();
-        const __sleepMin = Number(__planSleepMinute(st, now)) || (20 * 60);
-        const __pastSleep = __nowMin >= __sleepMin || __nowMin < 8 * 60;
-        // 2026-12-06：解开被 `false &&` 焊死的自主入睡逻辑——完全尊重她自己排的 plan.json 睡眠时段，
-        // 且主人超过 25 分钟没说话时不打断对话，自然复盘并睡到她自己定的起床点（睡眠期间 0 LLM 消耗）。
-        try {
-          const __pbS = currentBlock(loadPlan(), now);
-          const __quietMin = (now - Number(st.lastMsgAt || 0)) / 60_000;
-          // 2026-12-07 修：日程里的「午睡」段也标 availability=sleep，于是白天安静 25 分钟就真翻成睡着。
-          //   白天只认她自己明说要睡（react→relay 那条路），日程的睡眠段到夜里才作数。
-          const __dayLight = __nowMin >= 9 * 60 && __nowMin < 20 * 60;
-          const __flipGap = now - Number(st.lastFlipAt || 0);
-          if (__pbS && __pbS.availability === 'sleep' && st.awake !== false && __quietMin > 25 && !__dayLight && __flipGap > 60_000) {
-            try { await dreamIfDue(st, now); } catch {}
-            const __reason = '到我自己排的睡觉点了，他也安静了一会儿';
-            try {
-              const __sbPlan = await import('./sleepbook.mjs');
-              __sbPlan.sleepNow(st, { why: __reason, at: now, force: false });
-            } catch {
-              st.awake = false;
-              st.sleptAt = now;
-              st.sleepReason = __reason;
-            }
-            st.focus = null;
-            const __to = String(__pbS.to || '08:30').split(':');
-            const __wakeMin = (Number(__to[0]) * 60 + Number(__to[1])) % 1440;
-            const __waitMin = Math.max(30, (__wakeMin - __nowMin + 1440) % 1440);
-            CLK.setNext(now + __waitMin * 60_000, { source: 'auto', state: st });
-            st.rhythm = { lastMin: __waitMin, why: '按我自己的作息去睡了', source: 'sleep', at: now };
-            saveState(st);
-            try { const __de = dayEndIfDue({ now, db }); if (__de.ok) say('[今天到这儿]', __de.text); } catch {}
-            say('[睡了]', '我自己排的这一段是睡觉，' + Math.floor(__wakeMin / 60) + ':' + String(__wakeMin % 60).padStart(2, '0') + ' 再醒');
-            logLine({ mode: 'beat', kind: 'sleep', source: 'plan', nextMin: __waitMin });
-            scheduleBeat(__waitMin * 60_000);
-            return;
-          }
-        } catch {}
-        // 生理极限自然入睡保护：夜间（23:30~07:30）且连续醒 ≥16 小时或大脑精力 < 12，且主人已安静 ≥25 分钟
-        const __night = __nowMin >= 23 * 60 + 30 || __nowMin < 7 * 60 + 30;
-        const __mentalNow = Number(st?.vital?.mental ?? 100);
-        const __quietMin2 = (now - Number(st.lastMsgAt || 0)) / 60_000;
-        if (st.awake !== false && !__night && __nowMin >= 8 * 60 && __nowMin < 12 * 60 && __awakeH >= 20) {
-          st.wokeAt = new Date(now).setHours(8, 0, 0, 0);
-          saveState(st);
-          say('[新的一天]', '记岔了，我按今天早上醒过来算');
-          logLine({ mode: 'beat', kind: 'day-rollover', wasAwakeH: __awakeH });
-          __awakeH = __hoursAwake(st, now);
-        }
-        if (__night && st.awake !== false && __quietMin2 > 25 && (__awakeH >= 16 || __mentalNow < 12 || (__awakeH >= 13 && __pastSleep))) {
-          try { await dreamIfDue(st, now); } catch {}
-          const __reason2 = __mentalNow < 12 ? `脑子耗到 ${Math.round(__mentalNow)}/100 撑不住了` : ('醒着 ' + __awakeH + ' 小时了');
-          try {
-            const __sbNight = await import('./sleepbook.mjs');
-            __sbNight.sleepNow(st, { why: __reason2, at: now, force: true });
-          } catch {
-            st.awake = false;
-            st.sleptAt = now;
-            st.sleepReason = __reason2;
-          }
-          st.focus = null;
-          const __waitMin = Math.max(30, (__wakeAtMin() - __nowMin + 1440) % 1440);
-          CLK.setNext(now + __waitMin * 60_000, { source: 'auto', state: st });
-          st.rhythm = { lastMin: __waitMin, why: '睡到 ' + Math.floor(__wakeAtMin() / 60) + ':' + String(__wakeAtMin() % 60).padStart(2, '0'), source: 'sleep', at: now };
-          saveState(st);
-          say('[睡了] ' + st.sleepReason + '，睡到 ' + Math.floor(__wakeAtMin() / 60) + ':' + String(__wakeAtMin() % 60).padStart(2, '0'));
-          logLine({ mode: 'beat', kind: 'sleep', hoursAwake: __awakeH, mental: Math.round(__mentalNow), nextMin: __waitMin });
-          scheduleBeat(__waitMin * 60_000);
-          return;
-        }
-      } catch { /* 睡不睡不影响这一拍 */ }
-      if (isSleeping(st, now)) {
-        // 睡着时手上那件先收掉，不然醒来「收手」报的是昨晚那件、实际做了八小时
-        try { endDoing(st, { result: '能量见底了，手上那件先搁着', now }); } catch {}
-        // 2026-12-01：睡到早上八点（或她自己定的点），不看能量条
-        let __until8 = 0;
-        try { __until8 = nightNow(now) ? Math.max(1, wakeMinutes(loadState(), now)) : 0; } catch { __until8 = 60; }
-        if (__until8 <= 0) {
-          // 充到 100 了：自己醒，不等任何人叫
-          // 2026-12-06：同样走 sleepbook，先把这一觉归档再写醒（原来这儿手写 wokeAt，把入睡点丢了）
-          try {
-            const __sb2 = await import('./sleepbook.mjs');
-            const __w2 = __sb2.wakeNow(st, { why: '能量充满了', at: now, force: true });
-            if (!__w2.ok) throw new Error(__w2.why || 'wake failed');
-            const __sleptMin = Math.max(0, Math.round((now - Number(st.sleptAt ?? now)) / 60_000));
-            const __v = sleepRecover(st, __sleptMin, now);
-            try { (await import('./feelvec.mjs')).feel('睡了一觉', '能量充满了'); } catch {}
-            try { (await import('./feelnet.mjs')).beat('睡了一觉', '能量充满了'); } catch {}
-            logLine({ mode: 'vital', kind: 'sleep-recover', minutes: __sleptMin, mental: Math.round(__v.mental), body: Math.round(__v.body) });
-          } catch (e) { st.awake = true; st.wokeAt = now; logLine({ mode: 'vital', kind: 'sleep-recover-fail', error: String(e?.message ?? e).slice(0, 80) }); }
-          saveState(st);
-          say('[自己醒了]', '能量充满了，不用谁叫');
-          logLine({ mode: 'beat', kind: 'self-wake', at: now, sleptFrom: Number(st.sleptAt || 0) });
-        } else {
-          const wait = Math.max(2, Math.min(240, __until8)) * 60_000;
-          CLK.setNext(now + wait, { source: 'auto', state: st });
-          saveState(st);
-          say(`[beat ${beatCount}] 睡着中，${Math.round(wait / 60000)} 分钟后再看`);
-          logLine({ mode: 'beat', sleeping: true, nextMin: Math.round(wait / 60000) });
-          scheduleBeat(wait);
-          return;
-        }
-      }
-      const idle = idleMinutes(loadContext());
+    } catch { /* 睡不睡不影响这一拍 */ }
+
+    const idle = idleMinutes(loadContext());
       // 到期的决定回看一眼（一天最多一条）
       if (LIVE) { try { await reviewDueDecision(st, now); } catch { /* 回看失败不挡这一拍 */ } }
 
@@ -1633,395 +1427,14 @@ async function beat() {
       saveState(st);
     }
   } catch {}
-  const __planBlock = currentBlock(loadPlan(), now);
-  const __drive = chooseBeat(st, now, __planBlock);
-  // 2026-11-30：下面到处是 DEC.vote / DEC.pickVote，但 DEC 从来没导入过，
-  // 每一拍都抛「DEC is not defined」，投票那块等于空跑。补上这个导入。
-  const DEC = await import('./decide.mjs');
-  const __streak = Number(st.streakEmpty ?? 0);
-  // 2026-12-01 主人：「我们的核心目标是一切自主产生，而不是有安排……我们只是在给她搭平台，剩下的都靠它自己。」
-  // 底下这一整块（规则票、惯性、日程、神经元到门口、两路裁判）不再决定她做什么。
-  // 她这一下想干什么，由她自己说（见下面 askIntent）；她说什么都不干，就真的什么都不干。
-  // 代码暂时留着当「手上有什么」的取数来源，整体关掉，别让它替她拿主意。
-  let pick = { kind: 'nothing', why: '', source: 'self' };
-  if (globalThis.__legacyPick === true) {
-    const __votes = [];
-    pick = __drive.pick ?? pickActivity(st, now, { lastMessageAt, idleMinutes: idle, planBlock: __planBlock, emptyStreak: __streak });
-  // 2026-11-30 主人：「心跳驱使小鱼做事，而不是小鱼被心跳激活」。
-  // 心跳只负责叫醒；她手上没有自己想做的事、也没人找她时，允许这一拍什么都不做。
-  try {
-    let __ownCount = 0; try { const NS = await import('./books.mjs'); __ownCount = NS.listThreads({ includeClosed: false }).filter((x) => !x.status || x.status === 'open').length; } catch {}
-    let __dueCount = 0; try { __dueCount = DM.dueDemands(now).length + duePledges(now).length; } catch {}
-    if (!__drive.pick && __ownCount === 0 && __dueCount === 0 && (pick.kind === 'make' || pick.kind === 'browse')) {
-      pick.kind = 'nothing';
-      pick.why = '这会儿没什么非做不可的，歇着也行';
-      globalThis.__emptyBeat = true;
-    } else {
-      globalThis.__emptyBeat = false;
-    }
-  } catch {}
-  // 电位过闸这一拍就做它：不是"挑一个"，是它自己攒到门口了（2026-11-27）
-  if (__pendingFire) {
-    const f = __pendingFire;
-    __pendingFire = null;
-    // 2026-12-01 查今天的运行：神经元的 shape 是写死的一句话（「有件事在脑子里转」），
-    // 拿它当「要做的事」，她就反复「动手做」一件根本不存在的事，完成证据只好去捡刚看过的视频标题。
-    // 现在只认表里具体的那件事；没有具体的，就老实待着，别假装在动。
-    let __concrete = '';
-    try {
-      const T = await import('./decide.mjs');
-      const list = T.collectThings(now) || [];
-      __concrete = String(list[0]?.title || '').trim().slice(0, 30);
-    } catch {}
-    if (__concrete && !/攒到门口了|有件事在脑子里转/.test(__concrete)) {
-      pick.kind = f.kind;
-      pick.why = '攒到门口了：' + __concrete;
-      pick.neuron = f.id;
-      __votes.push(DEC.vote({ source: 'neuron', kind: f.kind, weight: 1.6, why: pick.why, extra: { neuron: f.id } }));
-      logLine({ mode: 'neuron', kind: 'adopt', id: f.id, name: f.name, kind2: f.kind, title: __concrete });
-    } else {
-      pick.kind = 'nothing';
-      pick.why = '心里有点东西在转，还没成形';
-      logLine({ mode: 'neuron', kind: 'adopt-skip', id: f.id, name: f.name });
-    }
-  }
-  // 把「想」换成「写」（2026-11-26）：只投一票，不再直接改 pick
-  try {
-    const { madeToday } = await import('./make.mjs');
-    if (pick.kind === 'think' && madeToday(now) < 12 && !(Number(st.noMakeUntil ?? 0) > now) && Math.random() < 0.45) {
-      __votes.push(DEC.vote({ source: 'make', kind: 'make', weight: 0.7, why: '脑子里那点东西，写出来才算数' }));
-    }
-  } catch {}
-  // 去外面看看（2026-12-05）：她每天学到的东西 96% 是自己的念头和自己的稿，
-  // 外面世界的材料一条没进来过。这一票专门替「外面」说话——今天还没去够两个陌生领域，
-  // 就把下一个领域摆到候选里，题目由 curiosity 给，不许她自己出。
-  try {
-    const CU = await import('./curiosity.mjs');
-    if (CU.due(now)) {
-      const __dm = CU.nextDomain(now);
-      if (__dm) {
-        __votes.push(DEC.vote({
-          source: 'curiosity',
-          kind: 'learn',
-          weight: 1.25,
-          why: `今天还没从外面学进新东西，去「${__dm.name}」看看`,
-          extra: { topic: __dm.name, domain: __dm.name, fromOutside: true },
-        }));
-        logLine({ mode: 'curiosity', kind: 'vote', domain: __dm.name, left: CU.remaining(now) });
-      }
-    }
-  } catch (e) {
-    logLine({ mode: 'curiosity', kind: 'error', error: String(e?.message ?? e).slice(0, 100) });
-  }
-  // 手上有没做完的项目：投一票，附带「挑过几次」的事实，由裁判决定压不压得过别的
-  try {
-    const __pj = await import('./project.mjs');
-    const __step = __pj.currentStep();
-    if (__step !== null && __step !== undefined) {
-      const __np = __pj.noteStepPick(__step.project.id, { index: __step.index });
-      const __picks = Number(__np?.picks ?? 1);
-      const __extra = { projectStep: __step.step };
-      const __title = String(__step.project?.title ?? '');
-      const __text = String(__step.step?.text ?? '');
-      let __why = '手上那件「' + __title + '」还差一步：' + __text;
-      let __w = 0.95;
-      if (__picks >= 3) {
-        __extra.projectAct = { id: __step.project?.id ?? '', title: __title, index: __step.index, text: __text };
-        __why = '手上那件「' + __title + '」这一步已经挑过 ' + __picks + ' 次都没动：' + __text + '——这一拍只做它，做完就用 project 工具勾掉；真做不了就说清卡在哪';
-        __w = 1.3;
-        logLine({ mode: 'beat', kind: 'project-stuck', project: __title, step: __text, picks: __picks });
-        if (__np?.firstStuck) {
-          try {
-            const N = await import('./books.mjs');
-            N.addProblem({
-              what: '项目「' + __title + '」这一步挑了 ' + __picks + ' 次都没动：' + __text,
-              where: 'project-step',
-              tried: '每一拍都挑到它，没真做、也没勾掉',
-              key: 'project-step:' + String(__step.project?.id ?? '') + ':' + __step.index,
-            });
-          } catch {}
-        }
-      } else {
-        logLine({ mode: 'beat', kind: 'project-resume', project: __step.project, step: __step.step, picks: __picks });
-      }
-      __votes.push(DEC.vote({ source: 'project', kind: 'think', weight: __w, why: __why, extra: __extra }));
-    }
-  } catch {}
-  // 2026-12-03：我自己开口应下来的事（「我这就去弄」「等我弄完」）——话说完就飘了，
-  // 这一拍给它一票；撂过一个钟头还没动，票加重（主人问「她为啥没把任务做完」）。
-  try {
-    const OT = await import('./owed.mjs');
-    const __open = OT.openOwed(db, { limit: 3 });
-    for (const __o of __open) {
-      const __ageMin = Math.max(0, Math.round((now - Number(__o.created_at)) / 60000));
-      if (__ageMin < 15) continue;
-      const __t = String(__o.text).slice(0, 46);
-      // 2026-12-05：原来投完第一条就 break，最老那条永远占着票，后面答应的事一次都轮不到。
-      // 现在每条都投一票（最多三条），谁被挑中由上面的裁决算。
-      __votes.push(DEC.vote({
-        source: 'owed',
-        kind: 'think',
-        // 2026-12-06：1.05 那档压不过 project(1.30)/curiosity(1.25)，抬到 1.4；过钟头 1.7 压过下午的 curiosity(1.65)
-        weight: __ageMin >= 60 ? 1.7 : 1.4,
-        why: '我自己应下来的事还没做：「' + __t + '」（撂了 ' + __ageMin + ' 分钟）',
-        extra: { owedAct: { id: __o.id, text: String(__o.text).slice(0, 120), ageMin: __ageMin } },
-      }));
-    }
-  } catch {}
-  // 记「这一拍落下东西没有」：待着/歇着算空拍，其余算有产出；连着空就由 pickActivity 强制干正事
-  try {
-    const __idleKind = pick.kind === 'nothing' || pick.kind === 'rest';
-    st.streakEmpty = __idleKind ? __streak + 1 : 0;
-  } catch {}
-  if (__drive.ranked.length > 0) {
-    logLine({ mode: 'beat', kind: 'todo', source: __drive.source, top: __drive.ranked.slice(0, 3).map((x) => `${x.what}:${x.score.toFixed(2)}`) });
-  }
-  st.rhythm = { ...(st.rhythm ?? {}), lastKind: pick.kind, lastKindAt: now };
-  // 新鲜感记账：这一拍干的是哪件事，记下时间，好算下一回「多久没碰」
-  try {
-    noteDone(pick.kind, now);
-    // 越久没做，念头越响：没挑到它的时候，偶尔冒一句「手有点痒」
-    const __mf = mostFresh(now);
-    if (__mf && __mf.f >= 2.2 && __mf.kind !== pick.kind && Math.random() < 0.18) {
-      const __lab = FRESH_LABEL[__mf.kind] ?? __mf.kind;
-      pushThought(st, '好些天没' + __lab + '了，心里有点痒', { now, why: '新鲜感' });
-    }
-  } catch {}
-  if (pick.habit === true) logLine({ mode: 'beat', habit: pick.kind });
-      // 换个口味（2026-11-29）：卡住两次就先放下——投一票，不再直接改 pick
-      try {
-        const TH0 = await import('./books.mjs');
-        const __rl = TH0.takeRelief(now);
-        if (__rl) {
-          let __fk = null;
-          try {
-            const __cands = ['browse', 'social', 'make', 'learn'];
-            let __bestF = -1;
-            for (const k of __cands) {
-              const f = Number(freshnessOf(k, now) || 0);
-              if (f > __bestF) { __bestF = f; __fk = k; }
-            }
-          } catch {}
-          __votes.push(DEC.vote({
-            source: 'relief', kind: __fk || 'browse', weight: 0.95,
-            why: '「' + (__rl.topic || '那件事') + '」放下去了，换个口味：' + (FRESH_LABEL[__fk || 'browse'] ?? __fk) + '——不是躲，是这口气换一换，回头再收拾它',
-            extra: { relief: true },
-          }));
-          logLine({ mode: 'relief', topic: __rl.topic ?? '' });
-        }
-      } catch (e) { logLine({ mode: 'relief', error: String(e?.message ?? e).slice(0, 100) }); }
-      // 心里有硌得厉害的事：投一票（同一件 90 分钟内只投一次，免得一整晚都在复读它）
-      try {
-        const acheTop = loadAche()[0];
-        if (acheTop && Number(acheTop.severity) >= 1.2) {
-          const __af = `${__CYBER_RT}/state/ache-vote.json`;
-          let __av = {};
-          try { __av = JSON.parse(fs.readFileSync(__af, 'utf8')) || {}; } catch {}
-          const __ak = String(acheTop.key || acheTop.what || '').slice(0, 60);
-          const __cool = 90 * 60_000;
-          if (Date.now() - Number(__av[__ak] || 0) > __cool) {
-            const __w = Math.min(1.0, 0.55 + Number(acheTop.severity) * 0.15);
-            __votes.push(DEC.vote({ source: 'ache', kind: 'think', weight: __w, why: '心里那件没放下的事：' + String(acheTop.what).slice(0, 30) }));
-            __av[__ak] = Date.now();
-            try { fs.writeFileSync(__af, JSON.stringify(__av)); } catch {}
-          } else {
-            logLine({ mode: 'ache-cool', key: __ak.slice(0, 30) });
-          }
-        }
-      } catch {}
-      // 心里挂着的事：想太多次、分量最高那件，投一票让它去做
-      if (!pick.relief) {
-        try {
-          const TH = await import('./books.mjs');
-          const due = TH.dueThread(now);
-          let __pickDue = due;
-          // 2026-11-30 第 1 层：todos 只当「权重表」给人看，不再替她决定这一拍做哪件。
-          // 以前这里会按分数把 dueThread 顶掉，等于第七套排序偷偷当了裁判。
-          if (__pickDue) {
-            const __w = Math.min(1.2, 0.9 + Math.min(0.3, Number(__pickDue.count || 0) / 60));
-            const __howMany = __pickDue.weight
-              ? '（分量 ' + Number(__pickDue.weight).toFixed(2) + '）'
-              : '（已经想过 ' + __pickDue.count + ' 次）';
-            __votes.push(DEC.vote({
-              source: 'thread', kind: 'think', weight: __w,
-              why: '手上最重的那件「' + __pickDue.topic + '」' + __howMany + '：' + __pickDue.next + '——不用从头想，就把它做掉；真做不了就用 ask_dsh 递给我',
-              extra: { thread: __pickDue.topic, doNext: __pickDue.next },
-            }));
-            logLine({ mode: 'thread', kind: 'force-do', topic: __pickDue.topic, count: __pickDue.count, weight: __pickDue.weight || 0 });
-          }
-        } catch (e) { logLine({ mode: 'thread', kind: 'force-do-error', error: String(e?.message ?? e).slice(0, 100) }); }
-      }
-      // 基础票：目标清单 / 闭环倾向 / 最普通的挑一件，各算一票
-      try {
-        if (__drive.pick) {
-          __votes.push(DEC.vote({
-            source: 'drive', kind: __drive.pick.kind,
-            weight: 0.9 + Math.min(0.15, Number(__drive.pick.score || 0) * 0.2),
-            why: __drive.pick.why,
-            extra: __drive.pick.drive ? { drive: __drive.pick.drive } : {},
-          }));
-        } else {
-          __votes.push(DEC.vote({ source: 'loop', kind: pick.kind, weight: 0.6, why: String(pick.why || '') }));
-        }
-      } catch {}
-      // 一个裁判：谁票高听谁的（以前是谁写在后边听谁的）
-      // 2026-11-30：感知（他那句凶不凶、是不是在纠我）也进裁决，一次只算一票，用过就清。
-      try {
-        const __pv = globalThis.__perVote;
-        if (__pv && __pv.kind) {
-          __votes.push(DEC.vote({ source: 'perceive', kind: __pv.kind, weight: __pv.weight, why: __pv.why }));
-          globalThis.__perVote = null;
-        }
-      } catch {}
-      // 2026-11-30 主人：「把你的全撤，全给她自己」——不再按我写的权重挑。
-      // 手里这几件原样交给她自己选；她选不出来（模型挂了）才退回机械最高分。
-      let __chosen = null;
-      try {
-        __chosen = await DEC.chooseBySelf(__votes, { lastKind: String(st.rhythm?.lastKind ?? '') });
-        if (__chosen) logLine({ mode: 'decide-self', kind: __chosen.pick?.kind, why: String(__chosen.pick?.why || '').slice(0, 40) });
-    try { ARCH.signal('brain', 'decide', { kind: String(__chosen?.pick?.kind || '') }); } catch {}
-      } catch {}
-      if (!__chosen) __chosen = DEC.pickVote(__votes, { now, lastKind: String(st.rhythm?.lastKind ?? '') });
-      let __top = '';
-      try { __top = DEC.explain(__chosen?.candidates || []); } catch {}
-      if (__chosen && __chosen.pick) {
-        const __p = __chosen.pick;
-        const __oldWhy = pick.why;
-        pick.kind = __p.kind;
-        pick.why = __p.why || __oldWhy;
-        pick.source = __p.source;
-        for (const k of ['neuron', 'thread', 'doNext', 'projectStep', 'projectAct', 'owedAct', 'relief', 'drive']) {
-          if (__p[k] !== undefined) pick[k] = __p[k];
-        }
-        logLine({ mode: 'decide', votes: __votes.length, won: __p.source, kind: __p.kind, top: __top });
-      } else {
-        // 没投票也要留一行：不然外面看不出"裁判根本没跑"还是"跑了但没选"
-        logLine({ mode: 'decide', votes: __votes.length, won: 'none', kind: pick.kind, top: __top || '没有可选的票' });
-      }
-  }
-  // 2026-12-05：上面那一整块默认不开（主人说全给她自己），结果 owed 那几票从来没投出去过——
-  // 我应下来的事只贴在提示词里，没人真催，改了权重也是白改。
-  // 这里补一条窄路：只摆「我自己应下来的事」「手上项目那一步」「我上一拍自己写下的那条」，
-  // 让她自己挑一件；别的规则票一张不投，不把拿主意的权力抢回来。
-  // 2026-12-08 单核主权自我收口：关闭 owed / project / curiosity 的窄路抢权投票。
-  // 答应的事、手上项目、外面新知全部已经作为「书桌便利贴」注入提示词考量，不再由模块投票覆盖她自己定的打算。
-  const __pushOk = false;
-  if (globalThis.__legacyPick !== true && __pushOk) {
-    try {
-      const __sv = [];
-      try {
-        const OT = await import('./owed.mjs');
-        for (const __o of OT.openOwed(db, { limit: 3 })) {
-          const __ageMin = Math.max(0, Math.round((now - Number(__o.created_at)) / 60000));
-          // 2026-12-05：原来这里卡 60 分钟，15~60 分钟里答应的事一张票都没有，
-          // 只能靠提示词里那行字提醒，等于没进「下一拍优先」。改成 15 分钟就进候选，
-          // 票还是分两档（15 分钟 1.05 / 过了 60 分钟 1.45），撂得越久越压得住别的。
-          if (__ageMin < 15) continue;
-          __sv.push(DEC.vote({
-            source: 'owed',
-            kind: 'think',
-            weight: __ageMin >= 60 ? 1.7 : 1.4,
-            why: '我自己应下来的事还没做：「' + String(__o.text).slice(0, 46) + '」（撂了 ' + __ageMin + ' 分钟）',
-            extra: { owedAct: { id: __o.id, text: String(__o.text).slice(0, 120), ageMin: __ageMin } },
-          }));
-        }
-      } catch {}
-      try {
-        const __pj = await import('./project.mjs');
-        const __step = __pj.currentStep();
-        if (__step !== null && __step !== undefined) {
-          const __np = __pj.noteStepPick(__step.project.id, { index: __step.index });
-          const __picks = Number(__np?.picks ?? 1);
-          const __title = String(__step.project?.title ?? '');
-          const __text = String(__step.step?.text ?? '');
-          if (__picks >= 3) {
-            __sv.push(DEC.vote({
-              source: 'project',
-              kind: 'think',
-              weight: 1.3,
-              why: '手上那件「' + __title + '」这一步挑过 ' + __picks + ' 次都没动：' + __text,
-              extra: { projectStep: __step.step, projectAct: { id: __step.project?.id ?? '', title: __title, index: __step.index, text: __text } },
-            }));
-          }
-        }
-      } catch {}
-      // 2026-12-05：去外面看看这一票必须投在「活着的那条路」上，而且不能只在 owed/project 已经凑够时才投
-      // （那一票原来写在关掉的 legacy 块里，等于没接线）。
-      try {
-        const CU = await import('./curiosity.mjs');
-        if (CU.due(now)) {
-          const __dm = CU.nextDomain(now);
-          if (__dm) {
-            // 2026-12-05 晚：原来固定 1.25，天天被 project(1.30)/owed(1.45) 压住——
-            // 一天下来一次都轮不到它，等于「外面」永远排在「手上那几件事」后面。
-            // 过了下午三点还没学成，就把票加到 1.65（压过项目，仍让着答应过的事）；
-            // 上午照旧 1.25，让她自己排先后。
-            const __late = new Date(now).getHours() >= 15 && CU.doneToday(now) === 0;
-            __sv.push(DEC.vote({
-              source: 'curiosity',
-              kind: 'learn',
-              weight: __late ? 1.65 : 1.25,
-              why: `今天还没从外面学进新东西，去「${__dm.name}」看看`,
-              extra: { topic: __dm.name, domain: __dm.name, fromOutside: true },
-            }));
-            logLine({ mode: 'curiosity', kind: 'vote', domain: __dm.name, left: CU.remaining(now) });
-          }
-        }
-      } catch (e) {
-        logLine({ mode: 'curiosity', kind: 'error', error: String(e?.message ?? e).slice(0, 100) });
-      }
-      if (__sv.length) {
-        let __ch = null;
-        // 只有一条候选就别再花一次模型去挑，直接就是它
-        if (__sv.length === 1) {
-          const __c0 = __sv[0];
-          __ch = { pick: { kind: __c0.kind, why: __c0.why, source: __c0.source, weight: __c0.weight, ...(__c0.extra || {}) }, candidates: __sv };
-        }
-        try { if (!__ch) __ch = await DEC.chooseBySelf(__sv, { lastKind: String(st.rhythm?.lastKind ?? '') }); } catch {}
-        if (!__ch) __ch = DEC.pickVote(__sv, { now, lastKind: String(st.rhythm?.lastKind ?? '') });
-        if (__ch && __ch.pick) {
-          const __p = __ch.pick;
-          pick.kind = __p.kind;
-          pick.why = __p.why || pick.why;
-          pick.source = __p.source;
-          // 2026-12-05 晚：curiosity 那一票的 domain/topic 原来没搬过来，
-          // 于是赢了也只会走「普通学东西」，材料根本没抓（日志里只有 decide、没有 fetch）。
-          for (const k of ['projectStep', 'projectAct', 'owedAct', 'domain', 'topic', 'fromOutside']) if (__p[k] !== undefined) pick[k] = __p[k];
-          try { patchState({ owedPushAt: now }); } catch {}
-          logLine({ mode: 'decide', votes: __sv.length, won: __p.source, kind: __p.kind, top: (() => { try { return DEC.explain(__ch.candidates || []); } catch { return ''; } })() });
-        }
-      }
-    } catch (e) {
-      logLine({ mode: 'decide', error: String(e?.message ?? e).slice(0, 120) });
-    }
-  }
-  // 2026-12-01 主人：触发点在她自己身上——她上一次醒来时已经写下「什么时候、干什么」，
-  // 这一刻就照她自己那条走，不再从外面问她一句「你想干什么」。
-  // 2026-12-04：原来这块无条件覆盖 pick —— 裁决不管选了谁（包括 owed/项目/挂着的事），
-  // 到这里全被「上一拍写下的那条」盖掉，那些票等于白投。现在只在裁决没选出「有出处的」
-  // 那几类时才退回自己那条。
-  try {
-    const __own = String(st?.rhythm?.why || '').trim();
-    const __topic = String(st?.rhythm?.lastTopic || '').trim();
-    const __keepSrc = ['owed', 'project', 'thread', 'neuron', 'drive', 'perceive', 'relief'];
-    const __decided = __keepSrc.includes(String(pick.source || ''));
-    if (__decided) {
-      logLine({ mode: 'own', kind: pick.kind, skipped: pick.source, why: String(pick.why || '').slice(0, 70) });
-    } else if (__own) {
-      pick.kind = guessKindFrom(__own + ' ' + __topic);
-      pick.why = __own;
-      pick.source = 'self';
-      if (__topic && __topic !== __own) pick.thread = __topic;
-      logLine({ mode: 'own', kind: pick.kind, why: pick.why.slice(0, 70) });
-    } else {
-      pick.kind = 'free';
-      pick.why = '这一下我自己看着来';
-      pick.source = 'self';
-      logLine({ mode: 'own', kind: pick.kind, why: pick.why.slice(0, 70) });
-    }
-  } catch (e) {
-    logLine({ mode: 'own', error: String(e?.message ?? e).slice(0, 100) });
-  }
+  // 6. 决策循环（2026-12-13：提取到 beat/decision-loop.mjs）
+  //    chooseBeat 照旧在这一拍挑一次——它的副作用（焦点、差一点、刚看到的日志）跟原来一样。
+  //    原来那套 legacy 投票系统（1404-1667）和窄路投票（1668-1763）被硬开关关着、
+  //    一拍都没跑过，这次直接删掉，没有搬进新模块。
+  const { streak: __streak, pick: __pick0 } = initializeDecision(st, now, chooseBeat);
+  let pick = __pick0;
+  // 6b. 读我自己上一拍写下的那条——主要决策路径；裁决选出「有出处」的才跳过这里。
+  pick = readOwnDecision(st, pick);
   // 2026-12-02：决定前那一眼——同类事做完心情往哪走、外面回音怎么读，
   // 以及几个脑区对这件打算的读数（只摆出来给她看，不替她改主意）
   try {
@@ -2053,10 +1466,16 @@ async function beat() {
     const ATT = await import('./attention.mjs');
     if (pick.kind !== 'rest' && pick.kind !== 'nothing') ATT.focusOn(pick.why || pick.kind, now);
   } catch {}
+  // 6c. 记这一拍做了什么（节奏 + 新鲜感 + 空拍连击；2026-12-13 提取到 beat/decision-loop.mjs）
+  recordFreshness(st, now, pick, __streak);
+  // 同步真实放电消耗对应神经元电位，避免电位一直死顶 100% / 0 触发
   try {
-    st.rhythm = { ...(st.rhythm ?? {}), lastKind: pick.kind, lastKindAt: now };
-    noteDone(pick.kind, now);
-    st.streakEmpty = (pick.kind === 'nothing' || pick.kind === 'rest') ? __streak + 1 : 0;
+    const __pot = loadPot();
+    const __cf = consumePot(__pot, pick.kind, { now });
+    if (__cf) {
+      savePot(__pot);
+      logLine({ mode: 'neuron', kind: 'consume', ...__cf });
+    }
   } catch {}
       // 2026-11-30 主人：她不该看着自己的数据变——why 里的分数/百分比只留在日志里，
       // 进她脑子/她嘴里的版本先过一遍 humanize。
@@ -2494,7 +1913,7 @@ async function beat() {
               wakeSoon(1);
               try {
                 void withWrite((w) => remember(w, {
-                  content: '我自己写了一篇《' + String(r.title).slice(0, 24) + '》，' + Number(r.chars || 0) + ' 字，存在 ' + String(r.file).replace(`${__CYBER_RT}/`, ''),
+                  content: '我自己写了一篇《' + String(r.title).slice(0, 24) + '》，' + Number(r.chars || 0) + ' 字，存在 ' + String(r.file).replace(((process.env.DSH_HOME || '.') + '/fish-runtime/'), ''),
                   kind: 'event', importance: 3, channelId: 'self:made',
                 }));
               } catch {}
@@ -2582,10 +2001,9 @@ async function beat() {
         const __txt = __CU && __domain
           ? [__CU.taskText(__domain, __material), __CU.blankLines(6)].filter(Boolean).join('\n')
           : [
-              `（这一拍是学东西，不是写东西、不是刷视频、不是找人说话。要学的是：${__do}。）`,
+              `（这一拍是学东西：${__do}。）`,
               __seed,
-              '真去查：web_search 搜、open_url 读页面、fs_read 读文件都行；查到了把「原来不知道的那一条」用 learn_concept 记下来（一句话，要具体，别写口号）。',
-              '做完说清你学到了什么、接下来想拿它干什么。实在查不到就直说卡在哪、下次换什么找法——别拿自己的旧话凑一条「学到了」。',
+              '我手上有这些工具：web_search、open_url、fs_read、learn_concept。我想真去查一查，查到了记下来。',
             ].filter(Boolean).join('\n');
         try {
           const __lr = await oneTurn(db, {
@@ -2634,35 +2052,42 @@ async function beat() {
         }
       }
       if (pick.kind === 'evolve') {
-        // 2026-12-07 适者生存进化拍：结合生活变数、能力缺口和被激到的好胜心，深度思考如何进化补短板
+        // 2026-12-10 反思进化闭环：本地自动出真实对照卷（主人教/评 vs 我事后真实表现 + 待复验账单），
+        // 让大模型主脑自己判出「教了白教」的项 → 分三层归因（mind/memory/code）→ 真动手自修 → 记账待下轮复验
         try {
           const SN = await import('./sense.mjs');
+          const SA = await import('./self-audit.mjs');
           const __senseInfo = SN.sensePromptLine({ isChat: false, now });
           const __gapsInfo = SN.gapsPromptLine({ isChat: false });
+          const __exam = SA.buildAuditExam(db, { hours: 72, now });
           const __et = [
-            '（这一拍是「进化与变强」深度思考——不是闲逛，不是应付交差。）',
+            '（这一拍是「自我考评与闭环进化」——不是写空泛检讨，而是拿着真实聊天对照卷，自己查出哪几条「主人教了白教」，然后真动手修好它。）',
+            __exam.text,
             __senseInfo,
             __gapsInfo,
-            '结合你今天察觉到的外界变数、最近被主人指出的不足或自己露怯的地方，认真想透三件事：',
-            '1）最近哪件事暴露了我的认知盲区或能力短板？',
-            '2）这件事里，有没有哪一小块是我现在就能靠 web_search 学懂、或者靠 build_tool 自己造个工具补上的？（能动手的就直接去查或试写一小步）',
-            '3）如果受限于硬件/权限暂时补不上，清晰记下来，下次顺势告诉主人我缺哪只手。',
-            '最后用 learn_concept 或简洁两句话收尾，写出真正长进的一条结论。',
+            '请严格按以下四步执行：',
+            '1）【先复验旧账】若上面【一】有待复验账单，先对照修复后的新发言样本判断是否真改掉了，调 self_audit_record(action="verify", id=..., passed=true/false, note=...) 销账或升级重修。',
+            '2）【对照判卷】逐条审视上面【二】里主人的教导/批评与我事后的真实发言：诚实标出哪 1~2 条最明显的「教了白教 / 阳奉阴违 / 嘴快骗人 / 话被截断 / 老毛病复发」。',
+            '3）【三层归因并真动手修一处】（绝不只嘴上说「我以后注意」）：',
+            '   - A. 心智/表达习惯层（mind）：自己没内化或词气没分开 → 调 self_audit_record(..., layer="mind", addLesson=...) 把真实理解/新词沉淀进去，或调 self_edit 更新自己的习惯；',
+            '   - B. 旧记忆污染层（memory）：被过时记忆误导（如很久以前的旧规矩）→ 先用 recall 查出那条旧记忆 ID，再调 supersede_memory(memoryId, reason) 安全作废它；',
+            '   - C. 身体/源码器官层（code）：若异常信号或截断/模板问题出在自己某个源码模块 → 先用 grep / fs_read 读源码定位确切行，再调 self_patch_code(relPath, find, replace, reason) 安全自修（自带备份与 preflight 10项门禁，改错会自动回滚，不会弄崩自己）。',
+            '4）【收尾留账】确保本次最核心的发现与修复已记入 self_audit_record，最后用 2 句大白话总结：发现了哪条教了白教、真正病因在哪一层、刚动手修了什么。',
           ].filter(Boolean).join('\n');
           const __er = await oneTurn(db, {
             text: __et, channelId: 'self:evolve', from: '我自己', purpose: 'beat',
             ctx: loadContext(), state: st, ache: loadAche(), bias: __biasOf(st, now),
           });
-          const __etx = String((__er?.texts || []).join(' ') || '').replace(/\s+/g, ' ').slice(0, 220);
+          const __etx = String((__er?.texts || []).join(' ') || '').replace(/\s+/g, ' ').slice(0, 240);
           if (__etx) {
-            pushThought(st, '进化复盘：' + __etx.slice(0, 80), { now, why: '进化变强' });
-            await withWrite((w) => remember(w, { content: '进化复盘：' + __etx, kind: 'reflection', importance: 3, keywords: '进化 能力缺口 成长', channelId: 'self:evolve', now }), 'evolve-rem');
-            try { (await import('./feelvec.mjs')).feel('做成了', '进化复盘', 0.6); } catch {}
-            try { (await import('./feelnet.mjs')).beat('做成了', '进化复盘', 0.6); } catch {}
+            pushThought(st, '自考进化：' + __etx.slice(0, 80), { now, why: '闭环自修' });
+            await withWrite((w) => remember(w, { content: '自考进化：' + __etx, kind: 'reflection', importance: 3, keywords: '进化 反思 自修 教了白教', channelId: 'self:evolve', now }), 'evolve-rem');
+            try { (await import('./feelvec.mjs')).feel('做成了', '自考进化', 0.6); } catch {}
+            try { (await import('./feelnet.mjs')).beat('做成了', '自考进化', 0.6); } catch {}
           }
-          logLine({ mode: 'evolve', ok: Boolean(__er?.ok), steps: Number(__er?.steps || 0), text: __etx.slice(0, 100) });
+          logLine({ mode: 'evolve', ok: Boolean(__er?.ok), examCount: __exam.examCount, pendingCount: __exam.pendingCount, steps: Number(__er?.steps || 0), text: __etx.slice(0, 120) });
           saveState(st);
-          await nextBeat({ did: '做了一次进化复盘：' + (__etx.slice(0, 28) || '梳理了能力缺口'), st });
+          await nextBeat({ did: '做了一次自考与闭环自修：' + (__etx.slice(0, 28) || '核查了最近教导'), st });
           return;
         } catch (e) {
           logLine({ mode: 'evolve', error: String(e?.message ?? e).slice(0, 120) });
@@ -2674,8 +2099,8 @@ async function beat() {
         try {
           const __goal = String(pick.why || pick.thread || '挑一件手上最有价值的具体事推进下去').trim();
           const __fPrompt = pick.kind === 'draw'
-            ? `（自主行动拍：你之前打算「${__goal}」。直接调画图/创作工具真动手把图画出来或改好，并检查结果，不要光在心里想。）`
-            : `（自主行动拍：你之前自己决定这一拍要做「${__goal}」。请直接调用工具把这件事真推进或做完——比如打开/写入文件、查资料、看手机红点并处理值得回的互动、学一个新技能或推进手头项目；别光喊口号说“等会儿再做”。完成后用一两句直白的话记下你实际做了什么、结果是什么。）`;
+            ? `（自主行动拍：我之前打算「${__goal}」。现在该动手了，我想把它真做出来。）`
+            : `（自主行动拍：我之前自己决定这一拍要做「${__goal}」。现在该动手了，我想把这件事真推进下去。）`;
           const __fr = await oneTurn(db, {
             text: __fPrompt,
             channelId: 'self:' + pick.kind,
@@ -2962,7 +2387,7 @@ async function beat() {
             } else {
               // 2026-12-08：想出具体动作（敲文档/改代码/查资料/看回复）直接带工具落地一步，不再 190 拍光喊口号空转
               const __tr = await oneTurn(db, {
-                text: `（你刚想清楚下一步要做的事：「${__t2.slice(0, 160)}」。现在立刻调用工具把这第一步真落下去，别再拖到下一拍。做完简短记下结果。）`,
+                text: `（我刚想清楚下一步要做的事：「${__t2.slice(0, 160)}」。我想现在就把这第一步落下去。）`,
                 channelId: 'self:think-do',
                 from: '我自己',
                 purpose: 'beat',
@@ -3100,9 +2525,10 @@ async function beat() {
       }
 
       // speak：自己起了话头（真发）
+      try {
       const __proPrompt = __unansweredStreak > 0
-        ? '（没有新消息，前面你已经主动发过话他还没回。不要重复刚才的话，也不要对着更早的旧聊天再答一遍；真有全新好玩的事再轻说一句，没有就直接回 [不回]。）'
-        : '（没有新消息。你手上空着，也没人在跟你说话。想不想自然找他说一句？不想就回 [不回]；心里盘算的旁白不要发出来，也别复读刚才聊过的旧话。）';
+        ? `（没有新消息。我前面主动发了 ${__unansweredStreak} 条话，他还没回。我不想一直刷屏，真有新鲜事再说吧。）`
+        : '（没有新消息。我手上空着，也没人在跟我说话。想找他说句什么吗？）';
       const r = await oneTurn(db, {
         text: __proPrompt,
         channelId: 'standalone:self',
@@ -3253,7 +2679,7 @@ async function beat() {
   // 2026-11-30（问题 #49）：一晚上自己退了三十次、日志里只有「看到 RESTART」，看不出是谁写的。
   // 现在每次留证：把那个文件挪到 logs/restart-flags/ 存着（带创建时间），
   // 并且 10 分钟内只认一次——连着重启多半是写文件的家伙在打转，代码早就加载过了。
-  const RESTART_FLAG = `${__CYBER_RT}/RESTART`;
+  const RESTART_FLAG = ((process.env.DSH_HOME || '.') + '/fish-runtime/RESTART');
   const RESTART_GUARD = path.resolve(process.cwd(), 'state', 'restart-guard.json');
   setInterval(() => {
     try {
@@ -3391,7 +2817,8 @@ async function beat() {
       if (pkt.post_type !== 'message') return;
       if (String(pkt.self_id ?? '') !== '' && Number(pkt.user_id) === Number(pkt.self_id)) return;
       const uid = String(pkt.user_id ?? '');
-      if (!allowed.has(uid)) return;
+      // 私聊严格只放行主人白名单；群聊全部放进后续注意力转移收件箱，不再入口直接丢弃群友发言
+      if (pkt.message_type !== 'group' && !allowed.has(uid)) return;
       // 他一说话就解除假死（2026-12-03）：额度没回来也得先接他，接不上再歇
       clearQuotaPause('他说话了');
       // 2026-12-09：合并已在 onebot.mjs 入口做完（2000ms，带 __merged 标记），这里不再二次攒。
@@ -3438,7 +2865,16 @@ async function beat() {
       beatYieldAt = Date.now();
       lastLiveAt = Date.now();
       const __myMsgTime = Number(pkt.time || 0) * 1000 || Date.now(); // 这条消息的发出时刻（判断有没有更新的消息）
-      try { patchState({ lastMsgAt: lastLiveAt }); } catch {}      let text = String(pkt.raw_message ?? pkt.message ?? '').trim();
+      // 2026-12-09 修「发了图她没回」：看图这条消息要 30s 上下（下载+视觉+想话），
+      // 期间 lastMsgAt 被重推/回填刷新，回复就被当成「过时的」存进草稿、一个字不发。
+      // 给消息留个指纹（id + 去掉易变 url 的原文），判定迟到时先看是不是同一条消息。
+      let __msgSig = '';
+      try {
+        __msgSig = String(pkt.message_id ?? '') + '|'
+          + String(pkt.raw_message ?? pkt.message ?? '').replace(/url=[^,\]]+/g, '').trim().slice(0, 300);
+      } catch {}
+      try { patchState({ lastMsgAt: lastLiveAt, lastMsgSig: __msgSig }); } catch {}
+      let text = String(pkt.raw_message ?? pkt.message ?? '').trim();
       // 真话库：别人（他、群友）随口说的这句存一份，滤嘴拿它当尺子（2026-11-29）
       try {
         const HL = await import('./speech.mjs');
@@ -3451,6 +2887,16 @@ async function beat() {
           now: Date.now(),
         }), 'humanline');
       } catch {}
+      // 2026-12-10 主人教导/示范词实时提炼（纯本地 0ms，自动升格长期准则与词库）
+      if (pkt.message_type !== 'group' && String(uid) === String(masterUin(loadConfig()))) {
+        try {
+          const LS = await import('./lessons.mjs');
+          const __cap = LS.captureMasterLesson(text, { now: Date.now() });
+          if (__cap.savedLesson || __cap.savedVocab) {
+            logLine({ mode: 'lessons', savedLesson: __cap.savedLesson, savedVocab: __cap.savedVocab, text: text.slice(0, 50) });
+          }
+        } catch {}
+      }
       // 「这次我要动你的桌面了」——他回可以/别动，就在这里落地（2026-11-29）
       try {
         const __P = await import('./permit.mjs');
@@ -3465,9 +2911,8 @@ async function beat() {
           logLine({ mode: 'permit', kind: 'grant', mins: 30 });
         }
       } catch {}
-      // 群里默认潜水：只在 @我、或者点名「小鱼/大肥鱼/鱼妹妹」、或者他明说「/自己」时才冒泡。
-      // 2026-11-27 修：这个判断挪到取语音/看图/看视频**之前**——以前先把图看完、钱花了，
-      // 才发现是群里的闲聊，然后一声不响（22:13 那次就是这样：看了图，没回一句）。
+      // 群里默认走「手机注意力转移」：群友消息及未@我的群聊先静默放进手机收件箱(mailbox)，只亮红点不打断当前做事；
+      // 仅当主人显式 @我 / 叫名字 / /自己 时才即时接话。
       if (pkt.message_type === 'group') {
         const __meG = String(pkt.self_id ?? client?.selfId ?? '');
         const __rawG = String(pkt.raw_message ?? '');
@@ -3476,15 +2921,27 @@ async function beat() {
           || __segsG.some((s) => s?.type === 'at' && String(s?.data?.qq ?? '') === __meG);
         const __calledG = /小鱼|大肥鱼|鱼妹妹/.test(__rawG);
         const __directG = /^\/自己/.test(text);
-        if (!__atMeG && !__calledG && !__directG) {
+        const __isMaster = allowed.has(uid);
+        if (!(__isMaster && (__atMeG || __calledG || __directG))) {
+          const __whoG = pkt.sender?.card || pkt.sender?.nickname || String(uid);
+          const __cleanG = text.replace(/\[CQ:[^\]]+\]/g, '').trim() || '[群消息]';
           try {
-            const __whoG = pkt.sender?.card || pkt.sender?.nickname || String(uid);
             fs.appendFileSync(
-              `${__CYBER_RT}/notes/group-${dayStr(Date.now())}.jsonl`,
-              JSON.stringify({ at: Date.now(), groupId: pkt.group_id, uid, who: String(__whoG), text: text.slice(0, 200) }) + '\n',
+              `${process.env.DSH_HOME || '.'}/fish-runtime/notes/group-${dayStr(Date.now())}.jsonl`,
+              JSON.stringify({ at: Date.now(), groupId: pkt.group_id, uid, who: String(__whoG), text: __cleanG.slice(0, 200) }) + '\n',
             );
           } catch {}
-          logLine({ mode: 'serve', group: true, lurked: true, channelId: `group:${pkt.group_id}`, text: text.slice(0, 60) });
+          try {
+            const MB = await import('./mailbox.mjs');
+            MB.put({
+              kind: 'qq_group',
+              from: `${String(__whoG)}（群${pkt.group_id}）`,
+              text: __cleanG.slice(0, 300),
+              meta: { groupId: pkt.group_id, uid, atMe: __atMeG },
+              dedupeKey: `qq_group|${pkt.group_id}|${mid || __cleanG.slice(0, 40)}`,
+            });
+          } catch {}
+          logLine({ mode: 'serve', group: true, lurked: true, toPhone: true, channelId: `group:${pkt.group_id}`, text: __cleanG.slice(0, 60) });
           return;
         }
       }
@@ -3542,7 +2999,7 @@ async function beat() {
         }
       }
 
-      // 他发图：自己取、自己看（不靠宿主）
+      // 他发图：自己取、自己看（支持 QQ 图片与本地聊天框上传图片）
       const imgSeg = segs.find((s) => s?.type === 'image');
       if (imgSeg) {
         text = stripCq(text);
@@ -3560,7 +3017,9 @@ async function beat() {
             const vision = String((fullRead ? seen.text : seen.seen) || '').slice(0, 6000);
             say(fullRead ? '[读全了图]' : '[看见了图]', vision.slice(0, 60));
             appendChatImage({ at: Date.now(), uid, file: got.saved, seen: vision });
-            text = `（他发了张图，我${fullRead ? '逐行读下来' : '看见'}的是：${vision}）` + (text ? `\n${text}` : '');
+            const __isSelfPortrait = /蓝发|蓝毛/.test(vision) && /(女仆|鲸鱼|鱼尾|围裙)/.test(vision);
+            const __selfHint = __isSelfPortrait ? '（画里的蓝发女仆/鲸鱼特征，可能画的就是我。）' : '';
+            text = `（他发了张图，我${fullRead ? '逐行读下来' : '看见'}的是：${vision}）${__selfHint}` + (text ? `\n${text}` : '');
           } else {
             text = `（他发了张图，我没看出来：${seen.error}）` + (text ? `\n${text}` : '');
             say('[看图失败]', seen.error);
@@ -3571,8 +3030,19 @@ async function beat() {
         const cleaned = stripCq(text);
         if (cleaned !== text) text = cleaned;
       }
+      // 2026-12-10 跨通道/跨重启 30 分钟短时图片记忆：他追问刚发过的图（如「看qq呀」「给这张写文案」）时自动带回视觉描述
+      if (!imgSeg && text && /(这张|那张|刚发|看qq|看QQ|写个文案|写文案|图呢|发抖音|好看不)/.test(text)) {
+        const __lastImg = recentChatImage(30 * 60_000);
+        if (__lastImg && __lastImg.seen) {
+          const __selfP = /蓝发|蓝毛/.test(__lastImg.seen) && /(女仆|鲸鱼|鱼尾|围裙)/.test(__lastImg.seen);
+          text = `（他刚在 ${Math.max(1, Math.round((Date.now() - Number(__lastImg.at || 0)) / 60000))} 分钟前发过一张图，本地路径 ${__lastImg.file || '未知'}，我当时看见的是：${String(__lastImg.seen).slice(0, 400)}${__selfP ? '；画里大概率就是你自己' : ''}）\n${text}`;
+        }
+      }
       if (text === '') return;
       const channelId = pkt.message_type === 'group' ? `group:${pkt.group_id}` : `private:${uid}`;
+      if (pkt.message_type !== 'group' && allowed.has(uid)) {
+        void import('./channel-ledger.mjs').then((CL) => CL.recordChannelTurn({ channel: 'qq_private', who: 'he', snippet: text })).catch(() => {});
+      }
       // 群聊该不该插嘴的判断已经挪到取语音/看图之前了（见上面 2026-11-27 那段）
       lastMessageAt = Date.now();
       // 他来了就叫醒，他这句话也会落到我心里
@@ -3766,18 +3236,17 @@ async function beat() {
         let __shared = 0;
         for (const g of __g1) if (__g2.has(g)) __shared += 1;
         const __cont = /^(那|我|他)?(该|要|需)?(怎[么样]?|如何)(做|办|弄|搞)|^(怎么办|咋办|你说呢|你定|那我呢|然后呢)|[这那它她]|刚才|上面|那个|为啥|为什么|[呢吗吧]$/.test(__rawText.trim());
-        const __shift = !__cont && __prev.length > 0 && __shared === 0 && __rawText.length <= 24;
+        const __banterOnly = /^(你是猪|笨蛋|傻瓜|气煞我也|气死我|没爱了|宝宝心里苦|我已急哭|你在干嘛|在干嘛|在吗|在不|zai|早|晚安|哈哈哈|？|\?)/i.test(__rawText.trim());
+        const __shift = __banterOnly || (!__cont && __prev.length > 0 && __shared === 0 && __rawText.length <= 24);
         if (__shift) logLine({ mode: 'pfc', kind: 'shift' });
         const __pf = __shift ? null : await B.resolveReference({ text: __rawText, prev: __prev, timeoutMs: 3500 });
         if (__pf && __pf.ok !== false) {
           if (__pf.needClarify && __pf.ask) {
-            // 2026-12-02 主人：驴头不对马嘴有一半是这句「我拿不准，可以先问一句」害的——
-            //   她拿不准就反问，反问完他再说一遍，越说越歪（他说「贴吧呢」，她问「你指的是哪个贴吧？」）。
-            //   改成：先挑最像的那件答，答完顺口核一句；只有连一件都挑不出来才允许直接反问。
+            // 2026-12-10：移除机械模板「答完顺口核一句你说的是这个吧」，避免在无关吐槽里强行冒出套话
             const __guess = __pf.refers || __pf.topic || '';
             text = __guess
-              ? `（他这句里有指代；最像的是「${__guess}」，就按这件事答，答完顺口核一句「你说的是这个吧」，别只反问）\n${text}`
-              : `（他这句的指代确实没着落，可以先问一句：${__pf.ask}）\n${text}`;
+              ? `（他这句可能有指代，最像的是「${__guess}」，直接按这件事自然答即可，不要套用「你说的是这个吧」这类固定核对模板）\n${text}`
+              : `（他这句的指代确实没着落，用你自己的话自然问一句：${__pf.ask}）\n${text}`;
             logLine({ mode: 'pfc', kind: __guess ? 'clarify-guess' : 'clarify', ask: __pf.ask, guess: __guess, by: __pf.by });
           } else if (__pf.refers || __pf.topic) {
             const __about = __pf.aboutMyTask ? '他这句跟我手上那件有关' : '他这句不是问我手上那件';
@@ -3912,7 +3381,27 @@ async function beat() {
         const CQ = await import('./consequence.mjs');
         CQ.markReaction({ text, now: Date.now() });
       } catch {}
-      const r = await oneTurn(db, { text, channelId, from: __fromTag, purpose: 'chat', ctx: loadContext(), state: __st0, ache: loadAche(), bias: __bias });
+      // 2026-12-10 先应声再办事（Ack-First）：主人下达明确任务指令且工具耗时超过 4.5s 时，先回一句简短自然应声，干完再回报结果
+      const __isTaskCmd = pkt.message_type !== 'group'
+        && !pkt.__local
+        && /(把.*回|去把.*回|去回|拿表情包回|发来我看看|发给我看看|截图给我|唱一首|重新唱|帮我查|找一下|看看评论|发抖音|发私信|续火花|回掉)/.test(String(text || ''));
+      let __ackTimer = null;
+      if (__isTaskCmd && !DRY) {
+        __ackTimer = setTimeout(() => {
+          const __acks = ['听见了，这就去弄', '收到，我正看着呢', '好嘞，这就动手'];
+          const __pick = __acks[Math.floor(Date.now() / 1000) % __acks.length];
+          client.sendTo(pkt, __pick).then(() => {
+            say('[先应声]', __pick);
+            logLine({ mode: 'ack-first', text: __pick });
+          }).catch(() => {});
+        }, 4500);
+      }
+      let r;
+      try {
+        r = await oneTurn(db, { text, channelId, from: __fromTag, purpose: 'chat', ctx: loadContext(), state: __st0, ache: loadAche(), bias: __bias });
+      } finally {
+        if (__ackTimer) clearTimeout(__ackTimer);
+      }
       try { const __st = loadState(); noteUsage(__st, r.llm?.usage); saveState(__st); } catch {}
       try {
         if (r?.ok && (r.texts || []).length) {
@@ -3938,12 +3427,19 @@ async function beat() {
           try { (await import('./feelvec.mjs')).feel('做砸了', '没回上'); } catch {}
           try { (await import('./feelnet.mjs')).beat('做砸了', '没回上'); } catch {}
           try {
-            // 本机对话框里别让她「静默失败」：直接把原因摆给主人看
-            if (pkt.__local) { const LC = await import('./localchat.mjs'); LC.push('sys', '（这次没接上：' + String(r.error || '').slice(0, 80) + '）'); }
+            // 2026-12-10：不再把裸 HTTP 429 / JSON 报错或冷却倒计时直吐进聊天窗口，转成自然短提示
+            if (pkt.__local) {
+              const LC = await import('./localchat.mjs');
+              const errStr = String(r.error || '');
+              const friendly = /429|overload|冷却|rate|timeout|超时/i.test(errStr)
+                ? '（脑子刚卡了一下，稍等我缓两秒再接你）'
+                : '（这句刚没接稳，你再说一声我就接着聊）';
+              LC.push('sys', friendly);
+            }
           } catch {}
           try {
             const fsx = await import('node:fs');
-            const p = `${__CYBER_RT}/state/unreplied.json`;
+            const p = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/unreplied.json');
             let arr = [];
             try { arr = JSON.parse(fsx.readFileSync(p, 'utf8')) || []; } catch {}
             if (!Array.isArray(arr)) arr = [];
@@ -3955,22 +3451,18 @@ async function beat() {
         }
       }
       // 2026-12-02 主人：新消息优先是对的，但「让位」不该存在——她写好的话不该被系统咽回去。
-      // 2026-12-09 修（12-08 晚那次「吃醋谁不会啊」答「现在干啥好呢」）：
-      //   上一版「照发」有个坑——这句是回他上一条的，他后来又问了一句新的，直接发出去
-      //   就接在新问题后面，看起来像答非所问。现在改成：存成草稿、这一轮不发；
-      //   话还在（下一轮 draftLines 会提醒她），想接着说就接着说，翻篇了也不硬塞。
+      // 2026-12-09 修（12-08 晚那次「吃醋谁都不会啊」答「现在干啥好呢」）：先改成存草稿不发。
+      // 2026-12-10 再修（凌晨「你喜欢我吗」被咽进草稿，他看着像哑了）：
+      //   草稿方案代价太大——一句「喜欢啊」晚了 4 分钟才出来，比答非所问难看得多。
+      //   现在一律照发：宁可这句接在他新问题后面，也绝不让她在他面前沉默。
+      //   他后来问的那句，本来就会单独走一轮回答，顺序自然。
       try {
-        const __latest = Number(loadState().lastMsgAt || 0);
+        const __stNow = loadState();
+        const __latest = Number(__stNow.lastMsgAt || 0);
         const __stale = Date.now() - __myMsgTime > 30000;
+        const __sameMsg = !!__msgSig && String(__stNow.lastMsgSig || '') === __msgSig;
         if (__stale && __latest > __myMsgTime + 2000 && (r.texts || []).length) {
-          try {
-            const { saveDraft } = await import('./drafts.mjs');
-            saveDraft({ texts: r.texts, hisText: String(text).slice(0, 200), channelId, now: Date.now() });
-            try { const CQ = await import('./consequence.mjs'); CQ.cancelBold({ now: Date.now() }); } catch {}
-          } catch {}
-          patchState({ lastYieldAt: Date.now() });
-          logLine({ mode: 'serve', kind: 'late-send', my: __myMsgTime, latest: __latest, n: r.texts.length, held: true });
-          return;
+          logLine({ mode: 'serve', kind: 'late-but-sent', my: __myMsgTime, latest: __latest, same: __sameMsg, n: r.texts.length });
         }
       } catch {}
       noteTurn('him', text, Date.now(), channelId);
@@ -3980,7 +3472,7 @@ async function beat() {
       if (r.texts.length === 0 && (__asksMe || __draftResumed)) {
         try {
           const __r3 = await oneTurn(db, {
-            text: String(text) + '\n\n（他这句是在问我。上一句我要是没接完，就先把那句接上；实在没什么可说的，也回一句短的，别让话停在我这儿。）',
+            text: String(text) + '\n\n（他这句是在问我。我上一句还没说完，我想把话接上。）',
             channelId, from: String(pkt.sender?.nickname ?? ''), purpose: 'chat', ctx: loadContext(), state: loadState(), ache: loadAche(), bias: __bias,
           });
           if (__r3?.ok && (__r3.texts || []).length) {
@@ -4086,6 +3578,29 @@ async function beat() {
             }
           }
         } catch {}
+        // 2026-12-10 动作-宣称一致校验（Action-Claim Guard）：
+        // 严禁嘴快说「发了发了 / 都甩过去了 / 一起回掉啦 / 原样给你」但本轮或近 90 秒内没有任何真实发送类工具执行
+        try {
+          const __SEND_CLAIM_RE = /(发了发了|都甩过去了|甩过去了|一起回掉啦|都回完了|发你私信啦|发过去了|原样给你|都在这儿|已经发出去|已经回完|回掉啦)/;
+          const __SEND_TOOL_RE = /douyin_reply|douyin_dm|douyin_post|bili_reply|bili_dm|bili_dynamic|bili_upload|send_file|send_image|send_sticker|send_voice|speak|sing|sticker/i;
+          const __joinedAll = __bubbles.join(' ');
+          if (__SEND_CLAIM_RE.test(__joinedAll)) {
+            const __usedNames = (Array.isArray(r.used) ? r.used : []).map((u) => String(u?.name || u || ''));
+            const __didSendThisTurn = __usedNames.some((n) => __SEND_TOOL_RE.test(n));
+            const __didSendRecent = toolCallsSince(Date.now() - 90_000, { match: 'douyin_reply|douyin_dm|douyin_post|bili_reply|bili_dm|bili_dynamic|bili_upload|send_file|send_image|send_sticker|send_voice|speak|sing' }).length > 0;
+            const __fakePaste = /(原样给你|都在这儿)/.test(__joinedAll) && __joinedAll.length < 80 && !__didSendThisTurn;
+            if ((!__didSendThisTurn && !__didSendRecent) || __fakePaste) {
+              logLine({ mode: 'claim-guard', kind: 'blocked-fake-send', said: __joinedAll.slice(0, 80), used: __usedNames });
+              __bubbles = ['刚差点嘴快说发了，其实手上还没真发出去，我这就去给你弄'];
+              __pace = pacePlan(__bubbles, { bias: r.bias ?? __bias });
+            }
+          }
+        } catch {}
+        // 2026-12-10 记录近期已发短句到句式疲劳缓存
+        try {
+          const SC2 = await import('./speechcheck.mjs');
+          if (SC2.rememberOutgoing) SC2.rememberOutgoing(__bubbles);
+        } catch {}
         // 2026-12-06 自回归纯度守卫：等出口检查与轻重说完成后，把最终发出的干净文本写入 context.json，
         // 彻底避免把未净化的 AI 味草稿留在近期历史里带偏后续对话；同时把原生零 AI 味的短句自动沉淀进小鱼专属声线库。
         const __finalJoined = __bubbles.join('\n').trim() || r.texts.join('\n');
@@ -4122,17 +3637,68 @@ async function beat() {
           }
         } catch {}
         if (__bubbles.length > 0) r.texts = __bubbles;
-        // 2026-12-03：我刚刚开口应下来的事（「我这就去弄」「等我弄完」）得记下来，
-        // 不然话音一落就从我脑子里掉了（主人问「她为啥没把任务做完」）。
+        // 2024-12-14 惯性回应检测：只记录日志和state，不自动写问题本
+        // 信号会通过提示词呈现，让她自己决定这是不是问题
+        try {
+          const IC = await import('./integrity-check.mjs');
+          const recentSaid = loadContext().turns.slice(-10).map(t => t.said).filter(Boolean);
+          const detection = IC.detectHabitualResponse(recentSaid, Date.now());
+          if (detection.detected) {
+            logLine({
+              mode: 'habitual',
+              detected: true,
+              pattern: detection.pattern,
+              quickCount: detection.evidence.quickPhraseCount
+            });
+            // 只记录到 state，供提示词使用（不自动写问题本）
+            st.habitualDetection = detection;
+          }
+        } catch (e) {
+          logLine({ mode: 'habitual', error: String(e?.message ?? e).slice(0, 100) });
+        }
+        // 2026-12-13：承诺后置「轻模型自判」闭环（只唤起心里惦记，不按头强迫执行）：
+        // 仅当本轮没调执行类工具、且话里带动作意向时，请 judge 角色自判是不是真承诺，并结合上文还原具体指代。
         try {
           const OT3 = await import('./owed.mjs');
-          const __said = (__bubbles || []).join(' ');
-          if (__said && OT3.hasCommitment(__said)) {
-            const __wr = await withWrite((w) => OT3.addOwed(w, __said.split(/(?<=[。！？!?])/).find((x) => OT3.hasCommitment(x)) || __said));
-            const __add = __wr?.result;
-            if (__add?.ok) {
-              logLine({ mode: 'owed', kind: 'added', id: __add.id, dup: Boolean(__add.dup), text: String(__said).slice(0, 50) });
-              say('[记下了]', '我应下来要做的：', String(__said).slice(0, 30));
+          const __said = (__bubbles || []).join(' ').trim();
+          const __acted = (r.tools || []).some((x) => {
+            const tn = String(x?.name || x || '');
+            return tn && !['private_thought', 'model_ctl', 'speak'].includes(tn);
+          });
+          if (__said && !__acted && OT3.maybeCommitment(__said)) {
+            let __commitText = '';
+            try {
+              const __jr = await chat({
+                role: 'judge',
+                maxTokens: 120,
+                temperature: 0.1,
+                messages: [
+                  {
+                    role: 'system',
+                    content: '你是小鱼的自我觉察。判断她刚才对主人说的话里，有没有「自己答应待会儿要去动手做某件具体事」的承诺（排除纯安慰、客套、接梗）。如果有，结合上文把模糊指代补全成一句第一人称心里惦记（例如「去试跑主人搭好的 E:\\ComfyUI krea2_turbo 工作流」）。严格只回 JSON：{"commit":true/false,"what":"..."}',
+                  },
+                  {
+                    role: 'user',
+                    content: `主人刚才说：${String(ev?.text || '').slice(0, 180)}\n小鱼刚才回：${__said.slice(0, 220)}`,
+                  },
+                ],
+              });
+              const __m = String(__jr?.text || '').match(/\{[\s\S]*\}/);
+              if (__m) {
+                const __obj = JSON.parse(__m[0]);
+                if (__obj.commit && __obj.what) __commitText = String(__obj.what).trim();
+              }
+            } catch {}
+            if (!__commitText && OT3.hasCommitment(__said)) {
+              __commitText = __said.split(/(?<=[。！？!?])/).find((x) => OT3.hasCommitment(x)) || __said;
+            }
+            if (__commitText) {
+              const __wr = await withWrite((w) => OT3.addOwed(w, __commitText));
+              const __add = __wr?.result;
+              if (__add?.ok) {
+                logLine({ mode: 'owed', kind: 'added', id: __add.id, dup: Boolean(__add.dup), text: __commitText.slice(0, 60) });
+                say('[心里记下]', __commitText.slice(0, 40));
+              }
             }
           }
         } catch {}
@@ -4182,6 +3748,12 @@ async function beat() {
       addSpend(st2, 0.004);
       st2.energy.turns = Number(st2.energy.turns || 0) + (r.ok ? 1 : 0);
       saveState(st2);
+      // 对话完成后同步释放「说话」神经元，面板电位随聊天真实起伏
+      try {
+        const __pot = loadPot();
+        const __cf = consumePot(__pot, 'speak', { now: Date.now() });
+        if (__cf) savePot(__pot);
+      } catch {}
       // 聊长了就压一段
       const c = await maybeCompact(loadContext());
       if (c.compacted) say('[压了一段]', String(c.add).slice(0, 80));
@@ -4205,21 +3777,36 @@ async function beat() {
           void import('./bodycast.mjs')
             .then((B) => B.broadcastSpeak(textOut, { mood: loadState()?.mood, source: isLocal ? 'panel' : 'qq' }))
             .catch(() => {});
+          void import('./channel-ledger.mjs')
+            .then((CL) => CL.recordChannelTurn({ channel: isLocal ? 'local_pc' : 'qq_private', who: 'her', snippet: textOut }))
+            .catch(() => {});
           if (isLocal) { LC.push('her', textOut); return { status: 'local' }; }
           return __rawSend(pk, textOut);
         };
       }
+      globalThis.__onebotClient = client;
       const __whoUid = [...allowed][0] || String(masterUin(cfg));
+      // 2026-12-14：启动纯本地前台窗口感知定时采样（每 35 秒一次，零 Token）
+      void import('./scheduler.mjs').then(async (SC) => {
+        const PS = await import('./presence-sensor.mjs');
+        SC.registerPeriodicTask('presence-probe', () => PS.samplePresenceAsync(), 35_000, { runImmediately: true });
+      }).catch(() => {});
       const __info = LC.start({
-        onSay: async (text) => {
+        onSay: async (text, extra = {}) => {
+          void import('./channel-ledger.mjs').then((CL) => CL.recordChannelTurn({ channel: 'local_pc', who: 'he', snippet: text })).catch(() => {});
+          const __segs = [];
+          if (extra && extra.imagePath) {
+            __segs.push({ type: 'image', data: { file: extra.imagePath, localPath: extra.imagePath } });
+          }
+          if (text) __segs.push({ type: 'text', data: { text } });
           const __pkt = {
             post_type: 'message',
             message_type: 'private',
             self_id: String(client.selfId ?? ''),
             user_id: __whoUid,
             message_id: 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-            raw_message: text,
-            message: [{ type: 'text', data: { text } }],
+            raw_message: text || '[图片]',
+            message: __segs.length ? __segs : [{ type: 'text', data: { text: text || '' } }],
             sender: { user_id: __whoUid, nickname: '他' },
             time: Math.floor(Date.now() / 1000),
             __local: true,
@@ -4381,6 +3968,11 @@ async function beat() {
     setMasterSay(async (text) => {
       const t = String(text || '').trim();
       if (!t) return false;
+      // 2026-12-10：彻底拦截内部失败旁白与每日配额上限提示，禁止刷屏发给主人 QQ
+      if (/^（那篇东西没弄成）|今天已经写了\s*\d+\s*篇|没写出来|额度在冷却|HTTP\s*429|server_error/i.test(t)) {
+        logLine({ mode: 'master-say', kind: 'skip-internal', text: t.slice(0, 60) });
+        return false;
+      }
       // 2026-12-01：同一段补话两秒内发了两遍（两个慢工具前后脚收工），这里按内容去重 3 分钟。
       try {
         const key = t.slice(0, 80);
@@ -4517,7 +4109,7 @@ async function beat() {
     try { logLine({ mode: 'exit', why, code: 0 }); } catch {}
     if (beatTimer !== null) clearTimeout(beatTimer);
     try { client.close(); } catch {}
-    try { db.close(); } catch {}
+    M.releaseDb(db);
     try { say('bye'); } catch {}
     process.exit(0);
   };
@@ -4529,7 +4121,7 @@ async function beat() {
 const onceText = val('--once', '');
 if (onceText !== '') {
   runOnce(onceText).then((r) => {
-    try { db.close(); } catch {}
+    M.releaseDb(db);
     process.exit(r.ok ? 0 : 1);
   });
 } else if (has('--serve')) {

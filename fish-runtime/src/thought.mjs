@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 一条流（2026-12-02 主人：「串」）
 // 每一拍只搬一个 thought 对象：听到什么 → 看成什么 → 理解成什么 → 这会儿什么状态 →
 // 想起什么 → 打算做什么 → 怎么说的 → 事后怎么了。
@@ -9,8 +5,10 @@ const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // brain/regions 是给 plan 加权那一层。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { summarizeCrossChannelState } from './channel-ledger.mjs';
+import { getPresenceSnapshot } from './presence-sensor.mjs';
 
-const DIR = `${__CYBER_RT}/state`;
+const DIR = ((process.env.DSH_HOME || '.') + '/fish-runtime/state');
 const F = path.join(DIR, 'thought.json');
 const LOG = path.join(DIR, 'thoughts.jsonl');
 
@@ -191,4 +189,27 @@ export function recent(n = 5) {
   } catch {
     return [];
   }
+}
+
+/** 2026-12-14：统一「连续意识流」主轴（严格 ≤ 320 字），贯通聊天、自主拍与电脑后台 */
+export function streamSummary({ state = null, jobLines = [], owedText = '' } = {}) {
+  const parts = [];
+  const prev = current();
+  if (prev?.heard?.text) {
+    parts.push(`刚才在聊「${String(prev.heard.text).slice(0, 28)}」`);
+  }
+  if (Array.isArray(prev?.said) && prev.said.length) {
+    parts.push(`我刚回过「${String(prev.said[0]).slice(0, 28)}」`);
+  }
+  const hint = String(state?.lastBeatHint || '').trim();
+  if (hint) parts.push(`心里还惦记着：${hint}`);
+  const jobs = Array.isArray(jobLines) ? jobLines.filter(Boolean).slice(0, 2).join('；') : '';
+  if (jobs) parts.push(jobs);
+  if (owedText) parts.push(String(owedText).split('\n').slice(0, 2).join(' '));
+  try {
+    const cross = summarizeCrossChannelState({ presence: getPresenceSnapshot() });
+    if (cross) parts.push(cross);
+  } catch {}
+  const out = parts.filter(Boolean).join('。').replace(/。{2,}/g, '。');
+  return out ? `[此刻连续意识流] ${out.slice(0, 320)}` : '';
 }

@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 工具层：全部直接调她自己那份 lib（纯 Node，无宿主），能在自己的进程里跑
 import { loadConfig, logLine } from './config.mjs';
 import { recall } from './memory.mjs';
@@ -10,7 +6,7 @@ import { recentPeople, pickPerson, canDm, logDm, DM } from './people.mjs';
 import { stripMarkers } from './text.mjs';
 import { toolCallsSince } from './ledger.mjs';
 
-const LIB = 'file:///${__CYBER_RT}/src/vendor/';
+const LIB = ('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/');
 
 // 2026-12-05 体检：三个 learn 回调原来写 `import('./db.mjs')`，而 src 下根本没有 db.mjs——
 // 也就是说「看完东西自己记概念」这条路一直是静默失败的。现在自己开一个写连接，用完就关。
@@ -115,8 +111,16 @@ export function blindSpotLine({ days = 30, now = Date.now() } = {}) {
 	}
 }
 
-import { TOOL_DEFS } from './tool-defs.mjs';
-export { TOOL_DEFS };
+// 2026-12-12 按需加载工具定义：防止每轮都读 1158 行的 tool-defs.mjs
+// 策略：启动时预加载一次，后续直接用缓存（向后兼容）
+import { TOOL_DEFS as FULL_TOOL_DEFS } from './tool-defs.mjs';
+import { getToolDefs, listCategories, findToolCategory } from './tool-loader.mjs';
+
+// 直接导出（向后兼容）
+export const TOOL_DEFS = FULL_TOOL_DEFS;
+
+// 新导出：按需获取工具定义（推荐使用）
+export { getToolDefs, listCategories, findToolCategory };
 
 // ── 自己造的工具（src/mine/*.mjs）────────────────────────────────
 // 它们是运行时加载的：她写完文件，mine reload 一下，下一轮就出现在工具表里。
@@ -444,7 +448,7 @@ export async function runTool(db, name, args) {
     // 半夜连着退十几次就是这么来的。现在自己重启也记次数：一小时三次封顶，超了就不退，
     // 告诉她「代码刚才已经加载过，先做完手上这拍」。
     const fsx = await import('node:fs');
-    const guardPath = `${__CYBER_RT}/state/restart-guard.json`;
+    const guardPath = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/restart-guard.json');
     let guard = {};
     try { guard = JSON.parse(fsx.readFileSync(guardPath, 'utf8')); } catch {}
     const now = Date.now();
@@ -722,8 +726,19 @@ export async function runTool(db, name, args) {
       if (!wantFresh) {
         try {
           const MB = await import('./mailbox.mjs');
+          // 2026-12-13：红点只看邮箱的 seen 不够——回过的评论若 markHandled 没清掉，会一遍遍当新的冒出来。
+          // 这里再对一遍已回账本，回过的直接不列（主人：回过的就不回，只回新消息）。
+          let RS = null, already = 0;
+          try { RS = await import('./replied-store.mjs'); } catch {}
           const mine = MB.list({ kind: 'comment', unseen: true, limit: 200 })
-            .filter((x) => !x.seen && (!wid || String(x.meta?.awemeId ?? '') === wid));
+            .filter((x) => !x.seen && (!wid || String(x.meta?.awemeId ?? '') === wid))
+            .filter((x) => {
+              if (!RS) return true;
+              const aw = String(x.meta?.awemeId ?? ''), cd = String(x.meta?.cid ?? '');
+              if (!aw || !cd) return true;
+              try { if (RS.hasReplied(RS.replyKey('douyin', aw, cd))) { already++; return false; } } catch {}
+              return true;
+            });
           if (mine.length) {
             const rows = mine.slice(-12).map((x) => {
               const t = Number(x.at || 0);
@@ -1033,14 +1048,18 @@ export async function runTool(db, name, args) {
     try {
       const { getReplied, replyKey } = await import('./replied-store.mjs');
       const rec = getReplied(replyKey('douyin', awemeId, cid));
+      // 2026-12-11：去重拦下来时也得把手机红点清掉，不然这 9 条永远算「没回的新评论」
+      const clearDot = async () => { try { (await import('./mailbox.mjs')).markHandled({ cid, name: String(args?.name ?? ''), text: String(args?.theirWord ?? '') }); } catch {} };
       if (rec) {
         const hhmm = new Date(rec.at).toTimeString().slice(0, 5);
+        await clearDot();
         return { ok: true, text: `这条 ${hhmm} 已经回过了：「${String(rec.text || '').slice(0, 40)}」。回过的就不再回，只回新的。` };
       }
       const L = await import('./ledger.mjs');
       const dup = (L.alreadyDoneEver ? L.alreadyDoneEver({ kind: 'douyin_reply', target: `${awemeId}:${cid}` }) : null) || L.alreadyDone({ kind: 'douyin_reply', target: `${awemeId}:${cid}`, withinHours: 24 * 365 });
       if (dup) {
         const hhmm = new Date(dup.t).toTimeString().slice(0, 5);
+        await clearDot();
         return { ok: true, text: `这条 ${hhmm} 已经回过了：「${String(dup.text || '').slice(0, 40)}」。回过的就不再回，只回新的。` };
       }
     } catch {}
@@ -1116,7 +1135,7 @@ export async function runTool(db, name, args) {
       } catch {}
     } catch {}
     try {
-      const { BiliClient } = await import('file:///${__CYBER_RT}/src/vendor/channels/bilibili.js');
+      const { BiliClient } = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/channels/bilibili.js'));
       const c = new BiliClient({ log: () => {} });
       const root = String(args?.root ?? '').replace(/\D/g, '');
       const parent = String(args?.parent ?? '').replace(/\D/g, '') || root;
@@ -1158,8 +1177,8 @@ export async function runTool(db, name, args) {
       const id = await c.createDynamic(text, images);
       try {
         const { appendFileSync, mkdirSync } = await import('node:fs');
-        mkdirSync(`${__CYBER_RT}/notes`, { recursive: true });
-        appendFileSync(`${__CYBER_RT}/notes/published.jsonl`, JSON.stringify({ at: Date.now(), where: 'bili-dynamic', id, text, images: images.length }) + '\n');
+        mkdirSync(((process.env.DSH_HOME || '.') + '/fish-runtime/notes'), { recursive: true });
+        appendFileSync(((process.env.DSH_HOME || '.') + '/fish-runtime/notes/published.jsonl'), JSON.stringify({ at: Date.now(), where: 'bili-dynamic', id, text, images: images.length }) + '\n');
       } catch {}
       return { ok: true, text: '发出去了（B站 动态' + (images.length ? '，带 ' + images.length + ' 张图' : '') + '）：' + text.slice(0, 60) + '（dyn ' + id + '）' };
     } catch (e) {
@@ -1574,7 +1593,7 @@ export async function runTool(db, name, args) {
       }
       if (plat === 'bili') {
         try {
-          const { BiliClient } = await import('file:///${__CYBER_RT}/src/vendor/channels/bilibili.js');
+          const { BiliClient } = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/channels/bilibili.js'));
           const cli = new BiliClient({ log: () => {} });
           await cli.restore?.().catch(() => {});
           if (!cli.loggedIn) return 'B站没登录，读不到私信正文。';
@@ -1873,7 +1892,7 @@ export async function runTool(db, name, args) {
     }
 
     if (name === 'hands') {
-      const mod = await import('file:///${__CYBER_RT}/src/vendor/hands.js');
+      const mod = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/hands.js'));
       const action = String(a.action || '').trim();
       const what = String(a.what || '').trim();
       if (!what) return '先想清楚这一下要干什么（what 必填）';
@@ -2171,7 +2190,7 @@ export async function runTool(db, name, args) {
   }
 
   if (name === 'douyin_delete') {
-    const { DouyinHttp } = await import('file:///${__CYBER_RT}/src/vendor/douyin-http.js');
+    const { DouyinHttp } = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/douyin-http.js'));
     const { loadConfig } = await import('./config.mjs');
     const http = new DouyinHttp({ getConfig: () => loadConfig().douyin, log: () => {} });
     if (!http.isLoggedIn?.()) return '抖音没登录，删不了';
@@ -2247,6 +2266,57 @@ export async function runTool(db, name, args) {
       }
       return r.ok ? String(r.text) : r.error;
     }
+    if (name === 'self_audit_record') {
+      const SA = await import('./self-audit.mjs');
+      const r = SA.recordSelfAudit({
+        action: String(a.action || 'record_fix'),
+        id: String(a.id || ''),
+        issue: String(a.issue || ''),
+        layer: String(a.layer || 'mind'),
+        rootCause: String(a.rootCause || ''),
+        fixSummary: String(a.fixSummary || ''),
+        targetFile: String(a.targetFile || ''),
+        passed: Boolean(a.passed),
+        note: String(a.note || ''),
+        addLesson: String(a.addLesson || ''),
+      });
+      return r.ok ? r.text : r.error;
+    }
+    if (name === 'supersede_memory') {
+      const SA = await import('./self-audit.mjs');
+      const r = SA.supersedeStaleMemory(db, {
+        memoryId: Number(a.memoryId),
+        reason: String(a.reason || ''),
+      });
+      return r.ok ? r.text : r.error;
+    }
+    if (name === 'self_patch_code') {
+      const SA = await import('./self-audit.mjs');
+      const r = SA.safePatchRuntimeFile({
+        relPath: String(a.relPath || ''),
+        find: String(a.find || ''),
+        replace: String(a.replace ?? ''),
+        reason: String(a.reason || ''),
+        triggerRestart: Boolean(a.triggerRestart),
+      });
+      return r.ok ? r.text : r.error;
+    }
+    if (name === 'computer_task') {
+      const TL = await import('./tools-local.mjs');
+      return TL.runComputerTask(db, a, sayToMaster);
+    }
+    if (name === 'send_local_media') {
+      const TL = await import('./tools-local.mjs');
+      return TL.runSendLocalMedia(a);
+    }
+    if (name === 'desktop_nudge') {
+      const TL = await import('./tools-local.mjs');
+      return TL.runDesktopNudge(a);
+    }
+    if (name === 'qq_group') {
+      const TL = await import('./tools-local.mjs');
+      return TL.runQqGroup(a);
+    }
     if (name === 'more_tools') {
       const rest = TOOL_DEFS.map((t) => t?.function?.name).filter((n) => n && n !== 'more_tools' && !LIFE_TOOL_NAMES.has(n));
       return `已经挂上来了，下一步就能直接调：${rest.join('、')}\n（要干什么直接干，别跟我说一遍。）`;
@@ -2267,8 +2337,40 @@ export const LIFE_TOOL_NAMES = new Set([
   'phone', 'douyin_comments', 'douyin_reply', 'bili_reply', 'dm_someone', 'social_feed',
   'bili_me', 'douyin_post', 'bili_dynamic', 'douyin_delete', 'tieba', 'meme',
   'remember', 'recall', 'mine', 'my_stats', 'check', 'attention', 'problem',
-  'fs_write', 'fs_read', 'edit_file', 'grep', 'sh', 'restart_me',
+  'fs_write', 'fs_read', 'edit_file', 'grep', 'sh', 'restart_me', 'send_local_media', 'computer_task', 'desktop_nudge', 'qq_group',
 ]);
+TOOL_DEFS.push({
+  type: 'function',
+  function: {
+    name: 'computer_task',
+    description: '把耗时或需要多步执行的硬核任务（如跑 ComfyUI 生图、批量抓回评论、写脚本、修文件、剪视频）挂到自己的电脑后台异步运行，不阻塞当前聊天。跑完后会把结果摆在桌面上通知你。',
+    parameters: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string', description: '要电脑后台完成的具体目标和验收标准' },
+        title: { type: 'string', description: '简短任务标题（用于桌面状态显示）' },
+      },
+      required: ['goal'],
+    },
+  },
+});
+TOOL_DEFS.push({
+  type: 'function',
+  function: {
+    name: 'send_local_media',
+    description: '把本机图片或任意文件直接发到主人的桌面悬浮球与面板对话框里（主人可直接预览图片或一键打开文件）。画完图、截完图、写好文档/视频后想给主人看，就调这个。',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: '本地图片或文件的完整路径' },
+        caption: { type: 'string', description: '附带说的一句话（可选）' },
+      },
+      required: ['path'],
+    },
+  },
+});
+import { DESKTOP_NUDGE_DEF, QQ_GROUP_DEF } from './tools-local.mjs';
+TOOL_DEFS.push(DESKTOP_NUDGE_DEF, QQ_GROUP_DEF);
 export const LIFE_DEFS = TOOL_DEFS.filter((t) => LIFE_TOOL_NAMES.has(t?.function?.name));
 export const MORE_TOOLS_DEF = {
   type: 'function',

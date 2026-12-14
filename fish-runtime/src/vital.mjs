@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 /**
  * 精力分两本账：**脑子**和**身体**。
  *
@@ -95,8 +91,11 @@ export function applyActivity(state, kind, minutes, now = Date.now()) {
   // 只有歇着才回血；干活的时候不回（人不会边写方案边恢复精力）
   const resting = ['rest', 'nothing', 'sleep'].includes(cls);
   const base = resting ? recover(prev, mins, { sleeping: state?.awake === false }) : prev;
-  const mental = clamp(base.mental - cost.mental * h, 0, 100);
-  const body = clamp(base.body - cost.body * h, 0, 100);
+  // 清醒基础代谢：只要醒着，每小时额外自然消耗约 2.5 脑力与 2.2 体力
+  const awakeTaxM = state?.awake === false ? 0 : 2.5 * h;
+  const awakeTaxB = state?.awake === false ? 0 : 2.2 * h;
+  const mental = clamp(base.mental - cost.mental * h - awakeTaxM, 0, 100);
+  const body = clamp(base.body - cost.body * h - awakeTaxB, 0, 100);
   const vital = { mental, body, updatedAt: now };
   state.vital = vital;
   return { vital, moodDelta: cost.mood * h, kind: cls, minutes: mins };
@@ -182,7 +181,7 @@ export const ENERGY = {
 
 export function energyConfig() {
   // 2026-12-05 体检 bug 25/31：以前每次调用都重读一遍配置文件（每拍好几次），
-  // 路径还写死在 ${__CYBER_HOME}。改成跟着 mtime 缓存，路径跟 HOME 走。
+  // 路径还写死在 E:/DSH/home。改成跟着 mtime 缓存，路径跟 HOME 走。
   let mt = -1;
   try { mt = fs.statSync(CONFIG).mtimeMs; } catch {}
   if (__eCfg && __eCfg.mtime === mt) return __eCfg.cfg;

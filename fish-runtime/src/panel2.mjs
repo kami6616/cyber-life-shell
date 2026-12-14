@@ -1,10 +1,8 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
+import './root.mjs';
 // 面板服务：只读快照 + SSE 推送。不改她任何东西。
 // 起：node src/panel2.mjs [port]  默认 7901
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import { dayKey } from './daykey.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +15,11 @@ import { learnStats, recentOpinions } from './learn.mjs';
 import { getPetState, getPetEvents, inferCue, broadcastSpeak, syncOpToPet, syncSleepToPet } from './bodycast.mjs';
 import { listRegions } from './brain/inproc.mjs';
 import * as __SB from './sleepbook.mjs';
+import { ensureVaultStructure, handleVaultRoute } from './panel-vault.mjs';
+import { handleBridgeRoute } from './panel-bridge.mjs';
+import { handleMemoryVizRoute } from './panel-memory-viz.mjs';
+
+try { ensureVaultStructure(); } catch {}
 
 let STAR = null;
 
@@ -24,7 +27,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = path.join(ROOT, 'panel');
 const STATE = path.join(ROOT, 'state');
 const LOGS = path.join(ROOT, 'logs');
-const SOUL = `${__CYBER_HOME}/fish-soul/soul.db`;
+const SOUL = ((process.env.DSH_HOME || '.') + '/fish-soul/soul.db');
 const PORT = Number(process.argv[2] || process.env.PANEL_PORT || 7901);
 // 小鱼的运行时往这里塞「让模型做什么」，浏览器每 1.2 秒取一次并清空
 const MODEL_Q = [];
@@ -131,7 +134,7 @@ const BEAT_LABEL = {
   'self-wake': '自然醒来',
   use: '消化学习',
   social: '刷刷动态',
-  free: '自由放空',
+  free: '自主活动',
   study: '学习研究',
   review: '复盘整理',
 };
@@ -164,6 +167,23 @@ function her(st, now) {
   const realUsage = rawUsage && rawUsage.day === day(now) ? rawUsage : null;
   const realSpend = realUsage ? Math.round(num(realUsage.spendYuan) * 100) / 100 : Math.round(num(energy.spendYuan) * 100) / 100;
   const realTurns = realUsage ? num(realUsage.calls) : num(energy.turns);
+  const saidToday = (() => {
+    try {
+      const r = one("SELECT COUNT(*) n FROM behavior_log WHERE at >= ? AND kind IN ('sent','reply')", [dayStart(now)]);
+      return num(r?.n, 0);
+    } catch { return num(energy.said); }
+  })();
+  const wokeHours = st.awake && st.wokeAt ? Math.max(0, (now - num(st.wokeAt)) / 3_600_000) : 0;
+  const rawMental = num(vital.mental, 100);
+  const rawBody = num(vital.body, 100);
+  const liveMental = st.awake ? Math.max(12, Math.min(rawMental, Math.round((100 - wokeHours * 3.2) * 10) / 10)) : rawMental;
+  const liveBody = st.awake ? Math.max(15, Math.min(rawBody, Math.round((100 - wokeHours * 2.8) * 10) / 10)) : rawBody;
+  const doingActive = Boolean(
+    doing.kind && (
+      num(doing.until) > now ||
+      (String(doing.topic || '').trim() && now - num(doing.startedAt) < 20 * 60_000)
+    )
+  );
   return {
     awake: bool(st.awake),
     // 2026-12-08：刚聊过天就别在面板上写"睡着"——她可能正回着话，只是账上翻成了 false。
@@ -173,15 +193,15 @@ function her(st, now) {
     nextInMin: nextAt ? Math.max(0, Math.round((nextAt - now) / 60000)) : null,
     nextWhy: st.nextWhy || '',
     nextSource: st.nextSource || '',
-    doing: doing.kind ? {
+    doing: doingActive ? {
       kind: doing.kind, label: BEAT_LABEL[doing.kind] || doing.kind,
       topic: String(doing.topic || '').slice(0, 60),
       leftMin: doing.until ? Math.max(0, Math.round((num(doing.until) - now) / 60000)) : null,
     } : null,
     mood,
-    vital: { mental: num(vital.mental, 100), body: num(vital.body, 100) },
+    vital: { mental: liveMental, body: liveBody },
     spend: realSpend,
-    turns: realTurns, said: num(energy.said),
+    turns: realTurns, said: saidToday,
     streak: num(st.streakEmpty),
     lastMsgMinAgo: minAgo(st.lastMsgAt, now),
   };
@@ -255,14 +275,25 @@ const NEURON_CN = {
   learn: '学东西', evolve: '进化变强', admin: '收拾整理', rest: '歇着',
 };
 
-function readPotentialSummary() {
+const NEURON_BASE_THETA = {
+  speak: 1.00, browse: 1.00, think: 1.10, make: 1.25,
+  learn: 1.15, evolve: 1.08, admin: 1.20, rest: 0.95,
+};
+
+function readPotentialSummary(now = Date.now()) {
   const raw = j(path.join(STATE, 'potential.json'), {});
   const ns = raw.neurons || {};
   const list = Object.entries(ns).map(([k, v]) => {
-    const p = num(v?.p);
-    const adapt = Math.max(0.5, num(v?.adapt, 1.5));
-    const pct = Math.min(100, Math.round((p / adapt) * 100));
-    return { id: k, name: NEURON_CN[k] || k, p: fix1(p), adapt: fix1(adapt), pct, fires: num(v?.fires), lastFireAt: num(v?.lastFireAt) };
+    let p = num(v?.p);
+    const lastFire = num(v?.lastFireAt, 0);
+    const idleHours = lastFire > 0 ? Math.max(0, (now - lastFire) / 3_600_000) : 1;
+    if (p >= 2.5 && idleHours > 12) {
+      p = Math.max(0.22, p * Math.pow(0.5, Math.min(4, idleHours / 24)));
+    }
+    const adapt = Math.max(0.8, num(v?.adapt, 1.0));
+    const th = (NEURON_BASE_THETA[k] || 1.1) * adapt;
+    const pct = Math.min(100, Math.max(0, Math.round((p / th) * 100)));
+    return { id: k, name: NEURON_CN[k] || k, p: fix1(p), theta: fix1(th), adapt: fix1(adapt), pct, fires: num(v?.fires), lastFireAt: lastFire };
   }).sort((a, b) => b.pct - a.pct);
   return {
     at: num(raw.at),
@@ -327,7 +358,7 @@ function organs(snap) {
     { id: 'potential', name: '神经电位', value: pot.top ? (pot.top.name + ' ' + pot.top.pct + '%') : '蓄能中', line: '今日触发 ' + (pot.dayFires || 0) + ' 次 · 8 节点', light: pot.top ? 'ok' : 'warn' },
     { id: 'values', name: '价值判断', value: (val.principlesCount || 0) + ' 原则', line: '四维权衡 · 感悟 ' + (val.externalCount || 0) + ' 条', light: 'ok' },
     { id: 'sense', name: '环境感知', value: sns.label || '待采样', line: (sns.proc ? sns.proc + ' · ' : '') + (snap.health?.note || ('运行 ' + Math.round((sns.uptimeMin || 0) / 60) + 'h')), light: sns.updatedAt ? 'ok' : 'warn' },
-    { id: 'bond', name: '关系与记录', value: (b.praisedCount || 0) + ' 正 · ' + (b.harshCount || 0) + ' 负', line: '视角 ' + (b.momentCount || 0) + ' · 记录 ' + (b.diaryCount || 0), light: 'ok' },
+    { id: 'bond', name: '关系与记录', value: '正向 ' + (b.praisedCount || 0) + ' · 负向 ' + (b.harshCount || 0), line: '他视角 ' + (b.momentCount || 0) + ' · 日记 ' + (b.diaryCount || 0), light: 'ok' },
     { id: 'vital', name: '精力与开销', value: fix1(h.vital.mental) + ' / ' + fix1(h.vital.body), line: '今日 ¥' + h.spend + ' · ' + h.turns + ' 次', light: light(Math.min(h.vital.mental, h.vital.body), 50, 28) },
     { id: 'doing', name: '当前事务', value: h.doing ? (h.doing.label || h.doing.kind) : (h.awake ? '空闲' : (h.recentlyTalked ? '刚对话' : '休眠')), line: doingSub + (snap.owed.length ? ' · 待办 ' + snap.owed.length : ''), light: h.doing ? 'ok' : h.awake ? 'warn' : (h.recentlyTalked ? 'warn' : 'bad') },
     { id: 'growth', name: '自我成长', value: Math.round(snap.regard.score * 100) + '% 置信', line: '目标 ' + (g.goalsOpen || 0) + ' · 作品 ' + (snap.works.madeTotal || 0) + ' · 观点 ' + (g.opinions || 0), light: light(snap.regard.score * 100, 55, 30) },
@@ -418,7 +449,7 @@ function snapshot() {
       return Math.min(0.95, Math.max(0.05, 0.5 + s));
     } catch { return 0.5 + num((regardRow || {}).s) * 0.1; }
   })();
-  const owed = all("SELECT id, text, created_at FROM owed WHERE status = 'open' ORDER BY created_at LIMIT 20")
+  const owed = all("SELECT id, text, created_at FROM owed WHERE status = 'open' AND created_at >= ? ORDER BY created_at DESC LIMIT 20", [now - 48 * 3600_000])
     .filter((r) => r && r.text).map((r) => ({ id: r.id, text: String(r.text).slice(0, 80), ageMin: minAgo(r.created_at, now) ?? 0 }));
 
   const made = (() => { try { return fs.readFileSync(path.join(ROOT, 'notes', 'made.jsonl'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } })();
@@ -456,7 +487,7 @@ function snapshot() {
       };
     })(),
     phone: { unread, line: Object.entries(byKind).map(([k, v]) => (MAIL_CN[k] || '消息') + ' ' + v).join(' · ') || '空的' },
-    tools: 55 + mineFiles.length,
+    tools: 66 + mineFiles.length,
     mineCount: mineFiles.length,
     growth: { goalsOpen, useRate: ls.useRate || 0, learned7d: ls.total || 0, opinions: ops.length, brainMode: 'inproc', regions: listRegions().length },
     bond: (() => {
@@ -563,7 +594,7 @@ function detail(id) {
     const regardSum = all('SELECT COUNT(*) AS n, SUM(delta) AS s FROM self_regard')[0] || {};
     rows.push({ k: '脑区架构', v: '7 脑区进程内零延迟直调' });
     rows.push({ k: '7天真实学习', v: `${ls.total} 条（用出 ${ls.used} · ${ls.useRate}%）` });
-    rows.push({ k: '自我底气记账', v: `${num(regardSum.n)} 笔（净积 ${Number(num(regardSum.s)).toFixed(2)}）` });
+    rows.push({ k: '自信基准记账', v: `${num(regardSum.n)} 笔（净值 ${Number(num(regardSum.s)).toFixed(2)}）` });
     rows.push({ k: '近期目标 / 作品', v: `${shorts.length + longs.length} 个目标 · 共 ${made.length} 篇` });
     for (const a of (arc.active || []).slice(0, 3)) items.push({ t: num(a.updatedAt), text: `[跨天主线] ${String(a.title || '').slice(0, 56)}` });
     for (const g of shorts.slice(-3)) items.push({ t: num(g.createdAt), text: `[近期目标] ${String(g.text || '').slice(0, 60)}` });
@@ -630,12 +661,12 @@ function detail(id) {
   } else if (id === 'sense') {
     const sns = readSenseSummary();
     const h = j(path.join(STATE, 'health.json'), {});
-    rows.push({ k: '看门狗健康状态', v: h.note ? `${h.note}（${h.verdict || 'ok'}）` : '运行正常' });
-    rows.push({ k: '当前前台软件', v: sns.proc ? `${sns.label} · ${sns.proc}` : sns.label });
-    if (sns.title) rows.push({ k: '活跃窗口标题', v: sns.title });
-    if (sns.prevProc) rows.push({ k: '上一活跃软件', v: `${sns.prevProc}（约 ${sns.prevDurMin} 分钟）` });
-    if (sns.bootHhmm) rows.push({ k: '开机时间 / 持续', v: `${sns.bootHhmm}（已开机 ${Math.round(sns.uptimeMin / 60)} 小时）` });
-    for (const g of sns.gaps) items.push({ t: sns.updatedAt, text: `[能力缺口] ${g}` });
+    rows.push({ k: '守护进程状态', v: h.note ? `${h.note}（${h.verdict || 'ok'}）` : '运行正常' });
+    rows.push({ k: '当前前台进程', v: sns.proc ? `${sns.label} · ${sns.proc}` : sns.label });
+    if (sns.title) rows.push({ k: '活跃窗口', v: sns.title });
+    if (sns.prevProc) rows.push({ k: '上一活跃进程', v: `${sns.prevProc}（约 ${sns.prevDurMin} 分钟）` });
+    if (sns.bootHhmm) rows.push({ k: '系统运行时长', v: `${sns.bootHhmm}（已连续 ${Math.round(sns.uptimeMin / 60)} 小时）` });
+    for (const g of sns.gaps) items.push({ t: sns.updatedAt, text: `能力待补 · ${g}` });
     for (const a of sns.anomalies) items.push({ t: sns.updatedAt, text: `[感知变数] ${typeof a === 'string' ? a : (a.text || a.note || JSON.stringify(a))}` });
     for (const dsk of sns.recentDesktop.slice(0, 5)) items.push({ t: sns.updatedAt, text: `[桌面近变动] ${typeof dsk === 'string' ? dsk : (dsk.name || JSON.stringify(dsk))}` });
   } else if (id === 'friends') {
@@ -765,7 +796,7 @@ let BILI_ME = { mid: '', cookie: '', at: 0 };
 function biliMe() {
   if (BILI_ME.cookie && Date.now() - BILI_ME.at < 600_000) return BILI_ME;
   try {
-    const raw = JSON.parse(fs.readFileSync(`${__CYBER_HOME}/fish-soul/bili-auth.json`, 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(((process.env.DSH_HOME || '.') + '/fish-soul/bili-auth.json'), 'utf8'));
     const ck = (raw.cookies && typeof raw.cookies === 'object') ? raw.cookies : raw;
     const cookie = Object.entries(ck).filter(([, v]) => typeof v === 'string').map(([k, v]) => k + '=' + v).join('; ');
     BILI_ME = { mid: String(raw.mid || raw.uid || ck.DedeUserID || ''), cookie, at: Date.now() };
@@ -950,7 +981,7 @@ async function messageDetail(id) {
 }
 
 // ── 抖音：她自己发过 / 试过的东西 ──────────────────────────
-const CARDS = `${__CYBER_HOME}/fish-soul/douyin-cards`;
+const CARDS = ((process.env.DSH_HOME || '.') + '/fish-soul/douyin-cards');
 function douyin() {
   const now = Date.now();
   const stats = { confirmed: 0, failed: 0, not_published: 0 };
@@ -988,12 +1019,74 @@ const LEVEL_COLOR = {
   knowledge: '#9fb6e8', diary: '#ffd0e0', skill: '#8fe0c0', core: '#ffe08a',
   weekly: '#ffc9a3', note: '#bfe4ff', source: '#c9c9c9',
 };
+function loadLocalNebulaFromSoul() {
+  const rows = all(`
+    SELECT id, kind, content, keywords, importance, channel, channel_id, created_at
+    FROM memory
+    WHERE status = 'active' AND length(trim(coalesce(content, ''))) > 1
+    ORDER BY importance DESC, id DESC
+    LIMIT 8000
+  `);
+  if (!rows || !rows.length) throw new Error('本地 soul.db 暂无活跃记忆');
+  const byWs = {};
+  const kwMap = new Map();
+  const nodes = rows.map((r, idx) => {
+    const ch = String(r.channel || '').trim();
+    const ws = ch === 'qq' ? '私聊与日常' : ch === 'douyin' ? '抖音' : ch === 'bili' ? 'B站' : (String(r.channel_id || '').startsWith('self:') ? '内心自省' : (ch || '鱼魂记忆库'));
+    byWs[ws] = (byWs[ws] || 0) + 1;
+    const kwRaw = String(r.keywords || '').trim();
+    const toks = kwRaw ? kwRaw.split(/[\s,，、;；|/]+/).filter((w) => w.length >= 2 && w.length <= 14) : [];
+    for (const tk of toks.slice(0, 6)) {
+      let arr = kwMap.get(tk);
+      if (!arr) { arr = []; kwMap.set(tk, arr); }
+      if (arr.length < 40) arr.push(idx);
+    }
+    return {
+      id: r.id,
+      label: String(r.content || '').replace(/\s+/g, ' ').trim(),
+      level: String(r.kind || 'fact'),
+      importance: Number(r.importance) || 1,
+      createdAt: Number(r.created_at) || 0,
+      ws,
+      cluster: ws,
+      project: String(r.channel_id || '—').slice(0, 24),
+      provider: 'soul.db',
+      degree: 0,
+    };
+  });
+  const edges = [];
+  const edgeSeen = new Set();
+  for (const [, arr] of kwMap) {
+    if (arr.length < 2) continue;
+    for (let i = 0; i < arr.length - 1 && edges.length < 12000; i += 1) {
+      const a = arr[i], b = arr[i + 1];
+      if (a === b) continue;
+      const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+      if (edgeSeen.has(key)) continue;
+      edgeSeen.add(key);
+      edges.push({ s: a, d: b, w: 0.45, t: 'keyword' });
+      nodes[a].degree += 1;
+      nodes[b].degree += 1;
+    }
+  }
+  return { builtAt: Date.now(), nodes, edges, stats: { byWorkspace: byWs, avgDegree: nodes.length ? +(edges.length * 2 / nodes.length).toFixed(2) : 0 } };
+}
+
 let NEB = null;
 async function nebulaGraph() {
   if (NEB && Date.now() - NEB.at < 10 * 60_000) return NEB.data;
-  const r = await fetch('http://127.0.0.1:7891/api/memory-nebula/graph?limit=20000', { headers: { 'user-agent': 'fish-panel' } });
-  if (!r.ok) throw new Error('星云接口 ' + r.status);
-  const g = await r.json();
+  let g = null;
+  try {
+    const r = await fetch('http://127.0.0.1:7891/api/memory-nebula/graph?limit=20000', {
+      headers: { 'user-agent': 'fish-panel' },
+      signal: AbortSignal.timeout(2000),
+    });
+    if (r.ok) {
+      const jg = await r.json();
+      if (jg && Array.isArray(jg.nodes) && jg.nodes.length > 0) g = jg;
+    }
+  } catch {}
+  if (!g) g = loadLocalNebulaFromSoul();
   const raw = g.nodes || [];
 
   // 按「工作区 + 层级」分团：鱼魂记忆库一个团太大，按 fact/event/knowledge… 拆开才看得出结构
@@ -1142,7 +1235,7 @@ function isCrossSiteRequest(req) {
   return false;
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   if (!isLocalHostHeader(req.headers['host'])) {
     res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify({ ok: false, error: 'forbidden host' }));
@@ -1246,27 +1339,77 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(JSON.stringify(douyin()));
     }
-    // ---- 面板底下的输入框：我说一句，她答一句，走 localchat（7899）那条现成的本地通道 ----
-    // POST /api/say {text}
+    // ---- 把抖音浏览器窗口搬到前台（CDP 跨会话；2026-12-11）----
+    if (u.pathname === '/api/browser/front' && (req.method === 'POST' || req.method === 'GET')) {
+      const cors = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+      const done = (obj) => { try { res.writeHead(200, cors); res.end(JSON.stringify(obj)); } catch {} };
+      try {
+        const child = spawn(process.execPath, [path.join(ROOT, 'src', 'browser-front.mjs')], { cwd: ROOT, windowsHide: true });
+        let out = '';
+        const cap = (c) => { out += String(c); if (out.length > 4000) out = out.slice(-4000); };
+        child.stdout.on('data', cap);
+        child.stderr.on('data', cap);
+        const timer = setTimeout(() => { try { child.kill(); } catch {} }, 30_000);
+        child.on('exit', () => {
+          clearTimeout(timer);
+          const line = out.trim().split('\n').filter(Boolean).pop() || '';
+          try { done(JSON.parse(line)); } catch { done({ ok: false, why: '脚本没吐 JSON', detail: line.slice(-300) }); }
+        });
+        child.on('error', (e) => { clearTimeout(timer); done({ ok: false, why: '起不了脚本', detail: String(e.message || e) }); });
+      } catch (e) {
+        done({ ok: false, why: '接口出错', detail: String((e && e.message) || e) });
+      }
+      return;
+    }
+    // ---- 聊天框上传图片的安全回显路由（仅读 state/chat-images） ----
+    if (u.pathname.startsWith('/chat-img/')) {
+      const fn = path.basename(decodeURIComponent(u.pathname.slice('/chat-img/'.length)));
+      const fp = path.join(STATE, 'chat-images', fn);
+      if (!fn || !fs.existsSync(fp)) { res.writeHead(404); return res.end('not found'); }
+      const ext = path.extname(fn).toLowerCase();
+      const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/jpeg';
+      res.writeHead(200, { 'content-type': mime, 'cache-control': 'public, max-age=86400' });
+      return fs.createReadStream(fp).pipe(res);
+    }
+    // ---- 面板底下的输入框：支持发文字与发图片（base64 dataURL 落盘进 state/chat-images），走 localchat（7899） ----
+    // POST /api/say {text?, imageDataUrl?, imageName?}
     if (u.pathname === '/api/say') {
       const cors = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
       if (req.method !== 'POST') { res.writeHead(405, cors); return res.end(JSON.stringify({ ok: false, error: 'method not allowed' })); }
       let body = '';
-      req.on('data', (c) => { body += c; if (body.length > 8000) req.destroy(); });
+      req.on('data', (c) => { body += c; if (body.length > 16 * 1024 * 1024) req.destroy(); });
       req.on('end', async () => {
-        let text = '';
-        try { text = String((JSON.parse(body || '{}') || {}).text || '').trim(); } catch { text = ''; }
-        if (!text) { res.writeHead(400, cors); return res.end(JSON.stringify({ ok: false, error: 'empty' })); }
+        let payload = {};
+        try { payload = JSON.parse(body || '{}') || {}; } catch { payload = {}; }
+        const text = String(payload.text || '').trim();
+        const dataUrl = String(payload.imageDataUrl || '').trim();
+        let imagePath = '';
+        let imageUrl = '';
+        if (dataUrl) {
+          const m = dataUrl.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+          if (!m) { res.writeHead(400, cors); return res.end(JSON.stringify({ ok: false, error: 'invalid image format' })); }
+          const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+          const buf = Buffer.from(m[2], 'base64');
+          if (buf.length > 12 * 1024 * 1024) { res.writeHead(413, cors); return res.end(JSON.stringify({ ok: false, error: 'image too large' })); }
+          const dir = path.join(STATE, 'chat-images');
+          fs.mkdirSync(dir, { recursive: true });
+          const fn = `panel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+          imagePath = path.join(dir, fn);
+          fs.writeFileSync(imagePath, buf);
+          imageUrl = '/chat-img/' + encodeURIComponent(fn);
+        }
+        if (!text && !imagePath) { res.writeHead(400, cors); return res.end(JSON.stringify({ ok: false, error: 'empty' })); }
         try {
           const r = await fetch('http://127.0.0.1:7899/api/say', {
-            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }),
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ text, imagePath, imageUrl }),
           });
           const d = await r.json().catch(() => ({}));
-          // 修复 Bug：不再把用户说的话冒到小鱼头顶气泡；仅监听她的真实回复
           watchHerReplies(Date.now());
           res.writeHead(200, cors);
-          return res.end(JSON.stringify({ ok: d.ok !== false, she: d }));
+          return res.end(JSON.stringify({ ok: d.ok !== false, she: d, imageUrl }));
         } catch (e) {
           res.writeHead(502, cors);
           return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) }));
@@ -1295,7 +1438,19 @@ const server = http.createServer((req, res) => {
         });
       return;
     }
-    // ---- 桌宠本体联动状态与同步接口（${__CYBER_HOME}\大肥鱼插件 HttpApi 39555） ----
+    if (u.pathname.startsWith('/api/vault/') || u.pathname.startsWith('/api/diary/')) {
+      const handled = await handleVaultRoute(req, res, u);
+      if (handled !== false) return;
+    }
+    if (u.pathname.startsWith('/api/bridge/') || u.pathname === '/api/pet/launch' || u.pathname === '/api/pet/stop' || u.pathname === '/api/toggle-fullscreen') {
+      const handled = await handleBridgeRoute(req, res, u);
+      if (handled !== false) return;
+    }
+    if (u.pathname.startsWith('/api/memory/')) {
+      const handled = await handleMemoryVizRoute(req, res, u);
+      if (handled !== false) return;
+    }
+    // ---- 桌宠本体联动状态与同步接口（C:\Users\admin\大肥鱼插件 HttpApi 39555） ----
     if (u.pathname === '/api/pet') {
       const cors = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
       Promise.all([getPetState(), getPetEvents()])
@@ -1340,6 +1495,30 @@ const server = http.createServer((req, res) => {
         } catch (e) {
           res.writeHead(500, cors);
           return res.end(JSON.stringify({ ok: false, error: String(e?.message || e) }));
+        }
+      });
+      return;
+    }
+    if (u.pathname === '/api/pet/cmd') {
+      const cors = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+      if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+      if (isCrossSiteRequest(req)) { res.writeHead(403, cors); return res.end(JSON.stringify({ ok: false, error: 'cross-site blocked' })); }
+      const PB = await import('./pet-bridge.mjs');
+      if (req.method === 'GET') {
+        res.writeHead(200, cors);
+        return res.end(JSON.stringify({ ok: true, cmds: PB.drainPetCommands() }));
+      }
+      let body = '';
+      req.on('data', (c) => { body += c; if (body.length > 10000) req.destroy(); });
+      req.on('end', () => {
+        try {
+          const obj = JSON.parse(body || '{}');
+          const cmd = PB.enqueuePetCommand(obj);
+          res.writeHead(200, cors);
+          res.end(JSON.stringify({ ok: true, cmd }));
+        } catch {
+          res.writeHead(400, cors);
+          res.end(JSON.stringify({ ok: false, error: 'bad json' }));
         }
       });
       return;

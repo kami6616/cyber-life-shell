@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 import fs from 'node:fs';
 import { dayKey } from './daykey.mjs';
 import path from 'node:path';
@@ -18,7 +14,7 @@ import { splitHuman } from './harvest.mjs';
 // 只算三组数字：她 / 他（真人原话库）/ 差多少 —— 差得明显的那几条，变成明天她自己看得见的一句话。
 
 export const SPEECH_FILE = path.join(HOME, 'fish-runtime', 'state', 'speech.json');
-const SOUL_DB = `${__CYBER_HOME}/fish-soul/soul.db`;
+const SOUL_DB = ((process.env.DSH_HOME || '.') + '/fish-soul/soul.db');
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -84,9 +80,10 @@ function herRecentLines(db, days = 7, limit = 800) {
 
 function humanBaseline(limit = 800) {
   try {
-    const db = new DatabaseSync(SOUL_DB, { readOnly: true });
+    const { openDb, releaseDb } = require('./memory.mjs');
+    const db = openDb({ write: false });
     const rows = db.prepare("SELECT text FROM imitation WHERE quality='good' AND length(text) BETWEEN 5 AND 40 ORDER BY RANDOM() LIMIT ?").all(limit);
-    db.close();
+    releaseDb(db);
     return rows.map((r) => String(r.text));
   } catch {
     return [];

@@ -1,10 +1,6 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 2026-11-30 主人：把零零散散的东西整理成四层——感知、大脑、神经、成长。
 // 这个文件是四层在代码里的落点：登记每一层、以及「信号」往哪里记。
-// 它只记账，不改变任何行为；图与清单在 ${__CYBER_HOME}\free-work\arch\layers.png / layers.md。
+// 它只记账，不改变任何行为；图与清单在 E:\DSH\home\free-work\arch\layers.png / layers.md。
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,7 +11,7 @@ export const LAYERS = {
   grow: { name: '成长', desc: '记忆、学习、复盘、写自己的代码' },
 };
 
-const DIR = `${__CYBER_RT}/logs`;
+const DIR = ((process.env.DSH_HOME || '.') + '/fish-runtime/logs');
 
 function dayFile(now = Date.now()) {
   const d = new Date(now);

@@ -1,14 +1,10 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 情绪的「连线」：十个小情绪，互相点燃、互相压。
 // 底色（feelvec 的五条）是海面，这里是海面上跳的浪——一次事件点亮一个点，再沿边传到隔壁。
 // 只读状态、只算，不调模型；输出一句口气，不让她念数值。
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const STATE_DIR = `${__CYBER_RT}/state`;
+const STATE_DIR = ((process.env.DSH_HOME || '.') + '/fish-runtime/state');
 const F = path.join(STATE_DIR, 'feelnet.json');
 
 const NODES = {

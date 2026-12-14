@@ -35,7 +35,7 @@ export async function handle(msg) {
 
   if (kind === 'where') {
     // 空间导航：她这会儿在哪（哪台机器、哪个频道、哪一天）
-    return { ok: true, host: process.env.COMPUTERNAME || 'this-pc', cwd: process.cwd(), day: new Date(now).toISOString().slice(0, 10), by: 'rule' };
+    return { ok: true, host: process.env.COMPUTERNAME || 'this-pc', cwd: process.cwd(), day: new Date(now).toLocaleDateString('sv-SE'), by: 'rule' };
   }
 
   return { ok: false, error: `不懂的 kind：${kind}` };

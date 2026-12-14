@@ -92,9 +92,10 @@ function fail(name, detail = '') { results.push({ ok: false, name, detail }); }
 // 6. soul.db 完整性检查
 {
   try {
-    const db = new DatabaseSync(DB_PATH, { readOnly: true });
+    const { openDb, releaseDb } = await import('./memory.mjs');
+    const db = openDb({ write: false });
     const r = db.prepare('PRAGMA quick_check').get();
-    db.close();
+    releaseDb(db);
     const ok = r && Object.values(r)[0] === 'ok';
     if (ok) pass('6. soul.db 完整性检查', 'PRAGMA quick_check = ok');
     else fail('6. soul.db 完整性检查', JSON.stringify(r));

@@ -5,14 +5,14 @@
  * 4~10 秒还好，可「听一整条长视频」「写一篇 900 字」「连着看四个视频」这种一占就是
  * 十几分钟——这期间拍循环停着，她既不会看消息之后的主动动作，也不会推进别的事。
  *
- * 人不是这样的：一个人可以一边炖着汤一边擦桌子。所以这里做**一口锅**：
- * - 拍循环只管「起活」，起完立刻能定下一拍、去做下一件事；
- * - 活干完了写事件、记账、记学到的东西，下一次醒来时她已经知道结果。
+ * 人不是这样的：一个人可以一边在电脑后台跑着任务，一边陪人聊天或做别的事。所以这里做**她的电脑后台任务**：
+ * - 拍循环或聊天只管「挂起任务」，挂完立刻能定下一拍、去做下一件事；
+ * - 任务跑完了写事件、记账、把结果摆在她的桌面上，下一次醒来时她已经知道结果。
  *
  * 规矩：
- * - 同时最多 2 口锅（再多她自己会乱，模型调用也会互相抢）；
- * - 每个活都有超时（默认 10 分钟），超时算失败并记下来；
- * - 活的结果落 `state/jobs.json`（进行中 + 最近完成），进程重启后能看出「上次有活没做完」。
+ * - 同时最多 3 个电脑后台任务（再多模型调用会互相抢资源）；
+ * - 每个任务都有超时（默认 12 分钟），超时算失败并记下来；
+ * - 任务结果落 `state/jobs.json`（进行中 + 最近完成），进程重启后能看出「上次有任务没跑完」。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,8 +20,8 @@ import { HOME as __HOME } from './config.mjs';
 
 const HOME = __HOME;
 const JOBS_FILE = path.join(HOME, 'fish-runtime', 'state', 'jobs.json');
-const MAX_CONCURRENT = 2;
-const DEFAULT_TIMEOUT_MS = 10 * 60_000;
+const MAX_CONCURRENT = 3;
+const DEFAULT_TIMEOUT_MS = 12 * 60_000;
 
 const running = new Map(); // id -> {id, kind, title, startedAt, timer}
 // 2026-12-05 体检 bug 30：完成账本原来每次「读文件-追加-写回」，两个活同时收尾就互相覆盖。
@@ -64,12 +64,12 @@ export function recentDone(limit = 6) {
 export function jobLines() {
   const live = runningJobs();
   const out = [];
-  for (const j of live) out.push(`[手上还炖着一锅] ${j.kind}：${j.title}（已经 ${j.minutes} 分钟）`);
+  for (const j of live) out.push(`[电脑后台正在跑] ${j.kind}：${j.title}（已跑 ${j.minutes} 分钟）`);
   const done = recentDone(3).filter((d) => d.ok);
   if (done.length > 0 && live.length === 0) {
-    // 2026-12-02：慢工具的结果不再由代码替她甩给主人，先放在这儿给她看；
-    // 要不要说、怎么说是下一拍她自己的事。
-    out.push('[刚出锅的（结果只摆在我这儿，不自动发出去）]');
+    // 2026-12-02：后台任务的结果不再由代码替她甩给主人，先摆在她自己的桌面上给她看；
+    // 要不要发给主人、怎么说是她自己的事。
+    out.push('[电脑后台刚跑完（结果已摆在桌面上，由我自己决定要不要发出去）]');
     for (const d of done) {
       out.push(`- ${d.kind}：${String(d.title).slice(0, 40)}${d.note ? '——' + String(d.note).slice(0, 60) : ''}`);
       const r = String(d.result || '').trim();
@@ -109,7 +109,7 @@ export function setJobResult(id, text) {
  * @param {(line:string)=>void} [o.log]
  */
 export function startJob({ kind, title, run, onDone = null, timeoutMs = DEFAULT_TIMEOUT_MS, log = () => {} }) {
-  if (running.size >= MAX_CONCURRENT) return { ok: false, why: `手上已经有两锅在炖（${[...running.values()].map((j) => j.kind).join('、')}），这一件晚点再说` };
+  if (running.size >= MAX_CONCURRENT) return { ok: false, why: `电脑后台已经同时跑着 ${MAX_CONCURRENT} 个任务（${[...running.values()].map((j) => j.kind).join('、')}），这件稍等再挂` };
   const id = `${kind}-${Date.now().toString(36)}`;
   const ac = new AbortController();
   const timer = setTimeout(() => { try { ac.abort(); } catch { /* 已经结束 */ } }, timeoutMs);

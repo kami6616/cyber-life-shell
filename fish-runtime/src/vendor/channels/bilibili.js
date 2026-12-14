@@ -787,7 +787,10 @@ export class BiliClient {
 				referer: 'https://www.bilibili.com/'
 			});
 			const replies = json?.data?.replies ?? [];
-			const hit = replies.find((r) => String(r?.mid ?? '') === myMid && (!parent || String(r?.parent ?? '') === String(parent) || String(parent) === String(root)));
+			// 2026-12-09 修：原来最后那个 `parent === root` 让「回楼主」的时候任何我在这楼里说过的话都算命中，
+			// 于是对方后面回我一句新话也判成「已经回过了」。现在只认真正挂在 parent 底下那条。
+			const want = String(parent || root || '');
+			const hit = replies.find((r) => String(r?.mid ?? '') === myMid && (!want || String(r?.parent ?? r?.root ?? '') === want));
 			if (hit) return { ok: true, replied: true, text: String(hit?.content?.message ?? '').slice(0, 80) };
 			return { ok: true, replied: false };
 		} catch (e) {

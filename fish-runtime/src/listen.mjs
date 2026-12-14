@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 一直听：把一条视频的声音从头听到尾（分块转写），而不是只听开头一小段。
 //
 // 和「看一眼」的区别：
@@ -13,7 +9,7 @@ import path from 'node:path';
 import { HOME } from './config.mjs';
 import * as hears from './hear.mjs';
 
-const PKG = `${__CYBER_RT}/src/vendor`;
+const PKG = ((process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor');
 const NOTES = path.join(HOME, 'fish-runtime', 'notes');
 
 export const LISTEN = {

@@ -2,54 +2,141 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<title>Cyber-Life Shell · 身体面板</title>
+<title>大肥鱼 · 星轨状态舱</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/app.css?v=8"><link rel="stylesheet" href="/stage.css?v=17"><link rel="stylesheet" href="/fit.css?v=2">
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three/three.module.js",
+    "three/addons/": "/vendor/three/examples/jsm/"
+  }
+}
+</script>
+<link rel="stylesheet" href="/app.css?v=9">
+<link rel="stylesheet" href="/stage.css?v=18">
+<link rel="stylesheet" href="/fit.css?v=2">
+<link rel="stylesheet" href="/orbital.css?v=8">
+<link rel="stylesheet" href="/v3.css?v=1">
 <script src="/fit.js?v=3"></script>
 </head>
-<body>
+<body class="orbital-theme">
 <div class="app">
-  <header class="top">
-    <div class="brand"><b id="brand-name">赛博生命</b><span>CYBER LIFE SHELL</span></div>
-    <nav class="tabs">
-      <button data-view="body" class="on">身体</button>
-      <button data-view="phone">手机<em class="tab-bdg" id="tab-phone-bdg"></em></button>
-    </nav>
-    <div class="pill" id="pill-wake"><i></i><span>读取中</span></div>
-    <button type="button" class="pill pill-btn pill-pat" id="pill-pat" title="拍一拍：把她叫起来（睡着时才点得动）"><i></i><span>拍一拍</span></button>
-    <div class="pill pill-btn" id="pill-pet" title="查看桌宠联动状态与双端同步"><i></i><span>桌宠检测中</span></div>
-    <div class="pill"><span>下拍</span><b class="v" id="next">—</b></div>
+  <!-- 全屏二次元星际舱室背景层（含微视差与氛围光） -->
+  <div class="cabin-backdrop" id="cabin-backdrop" aria-hidden="true">
+    <div class="cabin-bg-img" id="cabin-bg-img"></div>
+    <div class="cabin-vignette"></div>
+    <div class="cabin-grid-overlay"></div>
+    <div class="cabin-scanline"></div>
+  </div>
+
+  <!-- 顶栏：全中文透明悬浮 HUD -->
+  <header class="top hud-top">
+    <div class="hud-brand-wrap">
+      <div class="hud-eyebrow">星轨居住舱 · 赛博生命观测站</div>
+      <div class="hud-title-line">
+        <h1 class="hud-title"><span id="brand-name">大肥鱼</span> <span class="hud-slash">/</span> <span class="hud-deck">七号舱</span></h1>
+        <nav class="tabs hud-tabs" aria-label="视角切换">
+          <button data-view="body" class="on">居住舱</button>
+          <button data-view="phone">手机通讯<em class="tab-bdg" id="tab-phone-bdg"></em></button>
+          <button type="button" id="hud-btn-wheel" class="hud-v3-btn" title="按 Tab 打开星轨档案轮盘（文件/视频/图片/文章/加密日记）">档案轮盘<em>Tab</em></button>
+          <button type="button" id="hud-btn-bridge" class="hud-v3-btn" title="一键配置与扫码登录 QQ / B站 / 抖音 / 贴吧">连接桥<em>0/4</em></button>
+        </nav>
+      </div>
+      <div class="hud-accent-rule"></div>
+    </div>
+
     <div class="spacer"></div>
-    <div class="pill"><span>今日</span><b class="v" id="spend">—</b><span class="sep">·</span><b class="v" id="said">—</b></div>
-    <div class="clock" id="clock">--:--:--</div>
+
+    <div class="hud-clock-wrap">
+      <div class="hud-clock-row">
+        <div class="clock hud-clock" id="clock">--:--:--</div>
+        <span class="hud-tz">北京时间</span>
+      </div>
+      <div class="hud-shift-meta">
+        <div class="pill hud-chip" id="pill-wake"><i></i><span>读取中</span></div>
+        <span class="hud-dot-sep">·</span>
+        <button type="button" class="pill pill-btn pill-pat hud-chip" id="pill-pat" title="拍一拍：把她叫起来"><i></i><span>拍一拍</span></button>
+        <span class="hud-dot-sep">·</span>
+        <button type="button" class="hud-pet-btn" id="hud-btn-pet-launch" title="一键拉起大肥鱼桌宠或打开双体控制"><i></i><span>拉起桌宠</span></button>
+        <div class="pill pill-btn hud-chip" id="pill-pet" style="display:none"><i></i><span>桌宠检测中</span></div>
+        <span class="hud-dot-sep">·</span>
+        <div class="hud-chip-inline"><span>下拍</span><b class="v" id="next">—</b></div>
+        <span class="hud-dot-sep">·</span>
+        <!-- 全屏按钮已移除，使用ESC键控制 -->
+      </div>
+    </div>
   </header>
 
-  <!-- 视角一：身体-->
+  <!-- 视角一：星轨居住舱主舞台 -->
   <div class="view on" id="view-body">
-    <div class="main">
-      <aside class="col left">
-        <div class="section-title">她身上这几块</div>
-        <div id="organs"></div>
-      </aside>
-
-      <section class="stage" data-amb="ocean">
+    <div class="main orbital-main">
+      <section class="stage orbital-stage" data-amb="ocean">
         <div class="scene"></div>
         <canvas class="stage-ambience" id="stage-ambience" aria-hidden="true"></canvas>
-        <div class="her-vitals" id="vitals"></div>
-        <div class="stage-actions" id="stage-actions" aria-label="快捷互动">
-          <div class="sa-title">互动一下</div>
-          <div class="sa-grid">
-            <button type="button" class="sa-btn" data-interact="pat">摸摸头</button>
-            <button type="button" class="sa-btn" data-interact="poke">戳一下</button>
-            <button type="button" class="sa-btn" data-interact="coax">哄哄她</button>
-            <button type="button" class="sa-btn" data-interact="dance">跳个舞</button>
-          </div>
-          <button type="button" class="sa-reset" data-interact="reset">重置站姿与神情</button>
-        </div>
-        <button type="button" class="amb-pill" id="amb-pill" title="点击切换舞台氛围光效">氛围 · 深海</button>
+
+        <!-- 中央 C 位 Live2D 实体（精准立于圆角地球舷窗前） -->
         <div class="her" id="her"></div>
         <div class="her-bubble" id="her-bubble"></div>
-        <div class="chat-drawer" id="chat-drawer" aria-label="近期对话记录">
+
+        <!-- 左侧悬浮遥测翼 -->
+        <aside class="hud-wing hud-wing-left" aria-label="生命体征与焦点遥测">
+          <div class="hud-block hud-mission">
+            <div class="hud-kicker">此刻重心</div>
+            <div class="hud-mission-title" id="hud-focus-title">自主巡航中</div>
+            <div class="hud-mission-sub" id="hud-focus-sub">自主运行中 · 状态同步</div>
+          </div>
+
+          <!-- 分段式发光 LED 格状生命条 -->
+          <div class="her-vitals hud-vitals" id="vitals"></div>
+
+          <!-- 多层流体情绪漂移曲线 -->
+          <div class="hud-block hud-vector-card" id="hud-vector-card">
+            <div class="hud-vector-head">
+              <span class="hud-kicker">情绪波动曲线</span>
+              <span class="hud-vector-live" id="hud-vector-tag">平稳</span>
+            </div>
+            <svg class="hud-vector-svg" id="hud-vector-svg" viewBox="0 0 280 96" preserveAspectRatio="none" aria-label="情绪波动曲线"></svg>
+            <div class="hud-vector-foot">
+              <span id="hud-vec-left">波动 +0.0</span>
+              <span id="hud-vec-right">心情 64</span>
+            </div>
+          </div>
+
+          <!-- 极简悬浮快捷互动区 -->
+          <div class="stage-actions hud-interact" id="stage-actions" aria-label="快捷互动">
+            <div class="hud-interact-head">
+              <span class="hud-kicker">互动一下</span>
+              <div class="hud-interact-pills">
+                <button type="button" class="hud-view-btn" id="view-mode-btn" title="切换全身视角 / 半身视角（从聊天框上方开始显示）">视角 · 全身</button>
+                <button type="button" class="amb-pill hud-amb-btn" id="amb-pill" title="点击切换舱室氛围光效">氛围 · 深海</button>
+              </div>
+            </div>
+            <div class="sa-grid hud-sa-grid">
+              <button type="button" class="sa-btn" data-interact="pat">摸摸头</button>
+              <button type="button" class="sa-btn" data-interact="poke">戳一下</button>
+              <button type="button" class="sa-btn" data-interact="coax">哄哄她</button>
+              <button type="button" class="sa-btn" data-interact="dance">跳个舞</button>
+            </div>
+            <button type="button" class="sa-reset hud-sa-reset" data-interact="reset">重置站姿与神情</button>
+          </div>
+        </aside>
+
+        <!-- 中央下方全息脑波扫描条（点击进入 3D 记忆星图） -->
+        <div class="hud-holo-scan" id="hud-holo-scan" title="点击展开三维记忆星图">
+          <div class="holo-head">
+            <span class="holo-label">全息脑波 · 记忆星海</span>
+            <span class="holo-live"><i></i>实时</span>
+          </div>
+          <canvas id="holo-wave-canvas" class="holo-wave" width="320" height="36"></canvas>
+          <div class="holo-foot">
+            <span id="holo-mem">记忆 — 条</span>
+            <span id="holo-thoughts">念头 — 条</span>
+            <span class="holo-auto">点此看星图 ▸</span>
+          </div>
+        </div>
+
+        <!-- 悬浮磨砂聊天抽屉与极简输入胶囊 -->
+        <div class="chat-drawer hud-chat-drawer" id="chat-drawer" aria-label="近期对话记录">
           <div class="cd-head">
             <b>近期对话</b>
             <span class="cd-st" id="cd-st">双向同步面板与桌宠</span>
@@ -57,95 +144,265 @@
           </div>
           <div class="cd-list" id="cd-list"></div>
         </div>
-        <div class="her-dialog" id="her-dialog">
+
+        <div class="her-dialog hud-dialog" id="her-dialog">
           <button class="hd-hist" id="hd-hist" type="button" title="展开/收起聊天记录">记录<i class="hd-dot" id="hd-dot"></i></button>
-          <span class="hd-k">我说</span>
-          <input class="hd-in" id="hd-in" type="text" autocomplete="off" placeholder="跟她说句话，回车发出去（同步驱动面板和桌宠）">
+          <input type="file" id="hd-img-file" accept="image/*" hidden>
+          <button class="hd-img-btn" id="hd-img-btn" type="button" title="选择图片发送（或直接在页面/框内 Ctrl+V 粘贴图片后回车即发）">＋图</button>
+          <div class="hd-inline-img" id="hd-img-preview" title="已粘贴图片，按回车立即发送">
+            <img id="hd-img-thumb" alt="待发图片">
+            <button type="button" id="hd-img-clear" title="移除图片">✕</button>
+          </div>
+          <input class="hd-in" id="hd-in" type="text" autocomplete="off" placeholder="跟小鱼说话，或直接 Ctrl+V 粘贴图片后回车发送">
           <span class="hd-mine" id="hd-mine"></span>
-          <button class="hd-send" id="hd-send" type="button">发</button>
+          <button class="hd-send" id="hd-send" type="button">发送</button>
+        </div>
+
+        <!-- 右侧悬浮器官阵列翼 -->
+        <aside class="hud-wing hud-wing-right" aria-label="器官阵列与实时遥测">
+          <div class="hud-crew-head">
+            <span class="hud-kicker">身体模块 <em id="hud-organ-count">/ 10</em></span>
+            <button type="button" class="hud-drawer-toggle" id="hud-drawer-toggle" title="展开/收起当前模块详单">详单 ▸</button>
+          </div>
+          <div class="hud-organs-scroll" id="organs"></div>
+
+          <!-- 右下角高对比等宽中文读数 -->
+          <div class="hud-readouts">
+            <div class="hud-readout-row" id="hud-readout-spend" title="今日接口开销（每日预算 ¥15）">
+              <span class="rk">今日开销</span>
+              <span class="rv" id="spend">¥0.00</span>
+            </div>
+            <div class="hud-readout-row clickable" id="hud-readout-unread" title="点击切换到手机通讯视图">
+              <span class="rk">未读消息</span>
+              <span class="rv amber" id="hud-unread-num">0 条</span>
+            </div>
+            <div class="hud-readout-row" id="hud-readout-turns" title="今日累计对话轮次">
+              <span class="rk">对话轮数</span>
+              <span class="rv cyan" id="said">0 轮</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- 右侧滑出式冰晶全息详单抽屉 -->
+        <aside class="col right hud-arch-drawer" id="hud-arch-drawer" aria-label="实时模块详单">
+          <div class="arch-head hud-arch-head">
+            <div class="hud-arch-top">
+              <div class="k">模块档案 · <span id="mode-tag">实况联动</span></div>
+              <button type="button" class="hud-arch-close" id="hud-arch-close" title="收起详单 (ESC)">✕</button>
+            </div>
+            <div class="arch-title-row">
+              <h2 id="arch-title">情绪</h2>
+            </div>
+            <p id="arch-sub">点击右侧任意模块查看详细状态</p>
+          </div>
+          <div class="arch-body" id="arch"></div>
+        </aside>
+
+        <!-- 底部动态流悬浮抽屉 -->
+        <div class="hud-feed-drawer" id="hud-feed-drawer" aria-label="实时行为动态流">
+          <div class="hud-feed-head">
+            <span>近期动态记录</span>
+            <button type="button" id="hud-feed-close">收起</button>
+          </div>
+          <div class="feed hud-feed-list" id="feed"></div>
         </div>
       </section>
-
-      <aside class="col right">
-        <div class="arch-head">
-          <div class="k">LIVE STATE · <span id="mode-tag">实况联动</span></div>
-          <div class="arch-title-row">
-            <h2 id="arch-title">情绪</h2>
-          </div>
-          <p id="arch-sub">选左边模块或点顶栏「桌宠」查看联机状态</p>
-        </div>
-        <div class="arch-body" id="arch"></div>
-      </aside>
     </div>
 
-    <footer class="foot">
-      <div class="lh"><span>她在做什么</span><b id="doing-now">—</b></div>
-      <div class="feed" id="feed"></div>
+    <!-- 底部通栏悬浮遥测坞（全中文） -->
+    <footer class="foot hud-dock">
+      <div class="dock-item" id="dock-runtime">
+        <span class="dk">运行状态</span>
+        <b class="dv cyan" id="dock-runtime-v">在线运行</b>
+      </div>
+      <div class="dock-item" id="dock-watchdog">
+        <span class="dk">守护进程</span>
+        <b class="dv cyan" id="dock-watchdog-v">运转正常</b>
+      </div>
+      <div class="dock-item clickable" id="dock-comms" title="点击查看跨平台消息">
+        <span class="dk">平台通讯</span>
+        <b class="dv amber" id="dock-comms-v">暂无未读</b>
+      </div>
+      <div class="dock-item clickable dock-doing" id="dock-doing-btn" title="点击展开/收起近期动态">
+        <span class="dk">当前状态 · <em id="dock-feed-hint">展开动态 ▴</em></span>
+        <b class="dv" id="doing-now">—</b>
+      </div>
+      <div class="dock-cycle">
+        <div class="dock-cycle-head">
+          <span class="dk">昼夜周期</span>
+          <span class="dc-pct" id="dock-cycle-pct">0%</span>
+        </div>
+        <div class="dock-cycle-bar" id="dock-cycle-bar"></div>
+        <div class="dock-cycle-sub" id="dock-cycle-time">距离下拍 —</div>
+      </div>
     </footer>
   </div>
 
-  <!-- 视角二：手机 -->
+  <!-- 视角二：全面重构的手机通讯与作品中心 -->
   <div class="view" id="view-phone">
-    <div class="phone-wrap">
-      <div class="phone">
-        <div class="phone-top"><span id="ph-time">01:00</span><span class="ph-sig">▮▮▮</span></div>
+    <div class="phone-wrap hud-phone-wrap">
+      <!-- 左侧星轨全息终端手机 -->
+      <div class="phone hud-phone-shell">
+        <div class="phone-top">
+          <span id="ph-time">18:00</span>
+          <span class="ph-carrier">小鱼终端 · 5G</span>
+          <span class="ph-sig">▮▮▮ 98%</span>
+        </div>
         <div class="phone-screen">
-          <div class="ph-title">她的手机</div>
+          <div class="ph-header-card">
+            <div>
+              <div class="ph-title">她的手机</div>
+              <div class="ph-subtitle" id="ph-summary-line">跨平台消息实时汇总</div>
+            </div>
+            <button type="button" class="ph-refresh-btn" id="ph-refresh-btn" title="立即刷新手机消息">刷新</button>
+          </div>
           <div class="ph-apps" id="ph-apps"></div>
-          <div class="section-title" style="margin-top:18px">朋友与频道</div>
+          <div class="ph-sec-row">
+            <span class="section-title">联系人与频道</span>
+            <button type="button" class="ph-clear-who" id="ph-clear-who" style="display:none">看全部人</button>
+          </div>
           <div class="ph-friends" id="ph-friends"></div>
         </div>
         <div class="phone-bar"></div>
       </div>
-      <div class="phone-side">
-        <div class="ph-subtabs">
-          <button class="ph-subtab on" data-ptab="msgs">消息盒子 <span id="ph-unread-chip"></span></button>
-          <button class="ph-subtab" data-ptab="works">作品与动态</button>
+
+      <!-- 右侧现代通讯工作台 -->
+      <div class="phone-side hud-phone-side">
+        <div class="ph-top-bar">
+          <div class="ph-subtabs">
+            <button class="ph-subtab on" data-ptab="msgs">消息盒子 <span id="ph-unread-chip"></span></button>
+            <button class="ph-subtab" data-ptab="works">作品与画廊</button>
+          </div>
+          <div class="ph-filter-tools" id="ph-filter-tools">
+            <div class="ph-search-box">
+              <input type="text" id="ph-search-in" placeholder="搜索昵称、内容关键词…" autocomplete="off">
+              <button type="button" id="ph-search-clear" title="清空搜索" style="display:none">✕</button>
+            </div>
+            <button type="button" class="ph-unread-toggle" id="ph-unread-only" title="仅显示未读消息">只看未读</button>
+          </div>
         </div>
+
         <div class="ph-pane on" id="ph-pane-msgs">
-          <div class="arch-head" style="padding:10px 0 12px;border-bottom:1px solid var(--line)">
-            <div class="k">MESSAGES · 只读</div>
-            <h2 id="ph-msg-title" style="font-size:18px">全部消息</h2>
-            <p id="ph-msg-sub">点上面任何一个图标，只看那一家的</p>
+          <div class="ph-pane-head">
+            <div>
+              <h2 id="ph-msg-title">全部消息</h2>
+              <p id="ph-msg-sub">点击任意消息展开前后对话与她的回复</p>
+            </div>
+            <span class="ph-count-pill" id="ph-count-pill">0 条</span>
           </div>
           <div class="ph-msgs" id="ph-msgs"></div>
         </div>
+
         <div class="ph-pane" id="ph-pane-works">
-          <div class="section-title" style="margin-top:4px">她发过的抖音</div>
-          <div class="dy-stats" id="dy-stats"></div>
-          <div class="dy-note" id="dy-note" style="margin:8px 0 12px"></div>
-          <div class="dy-grid" id="dy-jobs"></div>
-          <div class="section-title">做过的卡片</div>
-          <div class="dy-cards" id="dy-cards"></div>
+          <div class="ph-works-scroll">
+            <div class="ph-works-head">
+              <span class="ph-works-sec-title">抖音发布概览</span>
+              <button type="button" class="ph-refresh-btn" id="dy-front-btn" title="把小鱼看抖音的浏览器窗口从屏幕外搬到桌面前台">把浏览器搬到前台</button>
+            </div>
+            <div class="dy-stats" id="dy-stats"></div>
+            <div class="dy-note" id="dy-note"></div>
+            <div class="ph-works-sec-title">近期动态与发布记录</div>
+            <div class="dy-grid" id="dy-jobs"></div>
+            <div class="ph-works-sec-title">做过的图文卡片（点击放大预览）</div>
+            <div class="dy-cards" id="dy-cards"></div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 </div>
 
+<!-- 图文卡片全屏灯箱预览 -->
+<div class="ph-lightbox" id="ph-lightbox" aria-hidden="true">
+  <button type="button" class="lb-close" id="lb-close" title="关闭 (ESC)">✕</button>
+  <button type="button" class="lb-nav lb-prev" id="lb-prev" title="上一张">‹</button>
+  <div class="lb-stage">
+    <img id="lb-img" alt="卡片预览">
+    <div class="lb-caption" id="lb-caption"></div>
+  </div>
+  <button type="button" class="lb-nav lb-next" id="lb-next" title="下一张">›</button>
+</div>
+
+<!-- 全面重构的 3D 记忆星图浮层 -->
 <div class="star-overlay" id="star-overlay">
-  <div class="star-box">
-    <div class="star-head">
-      <b>她的记忆星图</b>
-      <span id="star-stats">—</span>
-      <button class="star-close" id="star-close">关闭</button>
+  <div class="star-box hud-star-box">
+    <div class="star-head hud-star-head">
+      <div class="star-head-left">
+        <b>三维记忆星图</b>
+        <span class="star-stats-pill" id="star-stats">加载中…</span>
+      </div>
+      <div class="star-toolbar">
+        <div class="star-search-wrap">
+          <input type="text" id="star-search" placeholder="搜索记忆关键词，回车飞镜定位…" autocomplete="off">
+          <span class="star-search-hits" id="star-search-hits"></span>
+          <button type="button" id="star-search-next" title="跳到下一颗匹配星点" style="display:none">下一颗 ▸</button>
+        </div>
+        <button type="button" class="star-tool-btn on" id="star-spin-btn" title="开启/暂停星海缓慢自转">自转中</button>
+        <button type="button" class="star-tool-btn" id="star-roam-btn" title="随机漫游到一颗高重要度记忆">漫游一颗</button>
+        <button type="button" class="star-tool-btn" id="star-home-btn" title="重置星图镜头视角">复位视角</button>
+        <button type="button" class="star-close" id="star-close">关闭</button>
+      </div>
     </div>
-    <div class="star-body">
-      <aside class="star-side">
-        <div class="star-sec"><h4>记忆层级</h4><div id="star-levels" class="star-chips"></div></div>
-        <div class="star-sec"><h4>工作区</h4><div id="star-ws" class="star-chips"></div></div>
-        <div class="star-sec"><h4>来源</h4><div id="star-prov" class="star-chips"></div></div>
-        <button class="star-reset" id="star-reset">重置筛选 · 回全视图</button>
-        <p class="star-tip">按住能转，滚轮调远近，点一个看它是哪条记忆。左边点分类，只看那一类。</p>
+
+    <div class="star-body hud-star-body">
+      <aside class="star-side hud-star-side">
+        <div class="star-sec">
+          <h4>记忆层级</h4>
+          <div id="star-levels" class="star-chips"></div>
+        </div>
+        <div class="star-sec">
+          <h4>所属空间</h4>
+          <div id="star-ws" class="star-chips"></div>
+        </div>
+        <div class="star-sec">
+          <h4>记忆来源</h4>
+          <div id="star-prov" class="star-chips"></div>
+        </div>
+        <button class="star-reset" id="star-reset">清除筛选 · 查看全部星海</button>
+        <p class="star-tip">左键拖拽旋转星海，滚轮缩放远近；悬停光点即时预览，点击锁定并点亮所有关联记忆星轨。</p>
       </aside>
-      <div class="star-stage"><canvas id="star-canvas"></canvas></div>
+
+      <div class="star-stage hud-star-stage" id="star-stage">
+        <div class="star-nebula-glow" aria-hidden="true"></div>
+        <div class="star-reticle" aria-hidden="true"></div>
+        <canvas id="star-canvas"></canvas>
+        <!-- 光标悬停即时浮窗 -->
+        <div class="star-tooltip" id="star-tooltip"></div>
+        <!-- 左下角迷你缩放控制 -->
+        <div class="star-zoom-pad">
+          <button type="button" id="star-zoom-in" title="放大星海">＋</button>
+          <button type="button" id="star-zoom-out" title="缩小星海">－</button>
+        </div>
+      </div>
+
+      <!-- 右侧全息记忆详单与关联跳转栏 -->
+      <aside class="star-detail-panel" id="star-detail-panel">
+        <div class="sdp-head">
+          <span>记忆详情</span>
+          <span class="sdp-badge" id="sdp-badge">未选中</span>
+        </div>
+        <div class="sdp-body" id="star-info">
+          <div class="sdp-placeholder">点击星海中的任意光点，或上方搜索关键词，查看完整记忆内容与它的关联星轨。</div>
+        </div>
+        <div class="sdp-links-wrap" id="sdp-links-wrap" style="display:none">
+          <div class="sdp-links-title">关联记忆（点击飞镜跳转）</div>
+          <div class="sdp-links" id="sdp-links"></div>
+        </div>
+      </aside>
     </div>
-    <div class="star-info" id="star-info">点一个点，看它是哪条记忆；拖一拖能挪，滚轮能缩放。</div>
   </div>
 </div>
 
-<script src="/star3d.js?v=6"></script>
-<script src="/stage-avatar.js?v=1"></script>
-<script src="/app.js?v=18"></script>
+<script type="module" src="/star3d-threejs.js?v=7"></script>
+<script src="/motion3.js?v=2"></script>
+<script src="/doll-data.js?v=2"></script>
+<script src="/doll.js?v=2"></script>
+<script src="/live2d.js?v=8"></script>
+<script src="/app.js?v=31"></script>
+<script src="/v3-stage.js?v=1"></script>
+<script src="/v3-vault-ui.js?v=1"></script>
+<script src="/v3-bridge-viz.js?v=1"></script>
+<script src="/app-optimized.js?v=2"></script>
+<script src="/performance-monitor.js?v=1"></script>
 </body>
 </html>

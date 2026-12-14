@@ -1,5 +1,3 @@
-const __CYBER_RT = (process.env.FISH_RUNTIME_ROOT || decodeURIComponent(new URL('../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
-const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeURIComponent(new URL('../../../', import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1').replace(/\/+$/, ''));
 // 2026-11-30 主人：「改状态这种事她自己为啥不能做」——这个就是给她的手，不是替她做的开关。
 // 用法（在她自己的进程目录下跑）：
 //   node src/bin/setstate.mjs show
@@ -12,7 +10,7 @@ const __CYBER_HOME = (process.env.CYBER_HOME || process.env.FISH_HOME || decodeU
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = process.env.FISH_RUNTIME_ROOT || __CYBER_RT;
+const ROOT = process.env.FISH_RUNTIME_ROOT || 'E:/DSH/home/fish-runtime';
 const ST = path.join(ROOT, 'state', 'state.json');
 const TH = path.join(ROOT, 'state', 'threads.json');
 

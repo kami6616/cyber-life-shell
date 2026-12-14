@@ -1,13 +1,9 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 他发来的图：自己取下来（不靠宿主）
 // NapCat 给的是 image 段：{file, url, file_id}；有的版本给 base64:// 或本地路径。
 import fs from 'node:fs';
 import path from 'node:path';
 
-const HOME = `${__CYBER_HOME}`;
+const HOME = ((process.env.DSH_HOME || '.') + '');
 const DIR = path.join(HOME, 'fish-runtime', 'state', 'chat-images');
 const NOTE = path.join(HOME, 'fish-runtime', 'notes', 'chat-images.jsonl');
 
@@ -72,6 +68,13 @@ async function fromUrl(u) {
 
 /** 取一张图：先 url，再 file，再让 OneBot 用 get_image 吐 base64 */
 export async function fetchImage(data = {}, client = null) {
+  if (data.localPath && fs.existsSync(String(data.localPath))) {
+    try {
+      const lp = String(data.localPath);
+      const buf = fs.readFileSync(lp);
+      if (buf && buf.length > 50) return { ok: true, bytes: buf, mime: mimeOf(buf), saved: lp, via: 'local' };
+    } catch {}
+  }
   const tries = [];
   if (data.url) tries.push(data.url);
   if (data.file && /base64:|^https?:|^[A-Za-z]:[\\/]/.test(String(data.file))) tries.push(String(data.file));
@@ -107,6 +110,21 @@ export function appendChatImage(row) {
     const lines = fs.readFileSync(NOTE, 'utf8').trim().split('\n');
     if (lines.length > 400) fs.writeFileSync(NOTE, lines.slice(-400).join('\n') + '\n');
   } catch {}
+}
+
+/** 读取最近 30 分钟内主人发过的最后一张图（跨重启、跨 QQ/本地窗口共享视觉记忆） */
+export function recentChatImage(maxAgeMs = 30 * 60_000, now = Date.now()) {
+  try {
+    if (!fs.existsSync(NOTE)) return null;
+    const lines = fs.readFileSync(NOTE, 'utf8').trim().split(/\r?\n/).filter(Boolean);
+    for (let i = lines.length - 1; i >= Math.max(0, lines.length - 10); i -= 1) {
+      try {
+        const row = JSON.parse(lines[i]);
+        if (row && row.seen && now - Number(row.at || 0) <= maxAgeMs) return row;
+      } catch {}
+    }
+  } catch {}
+  return null;
 }
 
 /** 把 CQ 码里的图片/表情片段剥掉，只留他打的话 */

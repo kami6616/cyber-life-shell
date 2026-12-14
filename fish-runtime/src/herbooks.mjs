@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她自己的两本账（2026-12-02 主人：让她自己算、自己记，别由我们督促）
 //   短板账：材料我们给，结论她自己写。
 //   能力账：她做成一件新事，自己记一笔；每周自己看。
@@ -9,7 +5,7 @@ const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const DIR = `${__CYBER_RT}/state`;
+const DIR = ((process.env.DSH_HOME || '.') + '/fish-runtime/state');
 const F = path.join(DIR, 'herbooks.json');
 const MAX_NOTE = 40;
 const MAX_SKILL = 200;

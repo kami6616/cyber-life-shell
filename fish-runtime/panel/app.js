@@ -62,51 +62,211 @@ function apply(snap) {
 function renderTop(s) {
   const her = s.her;
   const p = $('#pill-wake');
-  p.className = 'pill ' + (her.awake ? 'wake' : 'sleep');
-  p.querySelector('span').textContent = her.awake ? '醒着' : '睡着';
-  if (her.wokeMinAgo != null && her.awake) p.querySelector('span').textContent += ' · 醒来 ' + her.wokeMinAgo + ' 分钟';
-  $('#next').textContent = her.nextInMin == null ? '—' : her.nextInMin + ' 分';
-  $('#spend').textContent = '¥' + Number(s.her.spend || 0).toFixed(2);
-  $('#said').textContent = (s.her.turns || 0) + ' 轮';
+  if (p) {
+    p.className = 'pill hud-chip ' + (her.awake ? 'wake' : 'sleep');
+    p.querySelector('span').textContent = her.awake ? '清醒值守' : '静谧休眠';
+    if (her.wokeMinAgo != null && her.awake) p.querySelector('span').textContent += ' · 已醒 ' + her.wokeMinAgo + ' 分';
+  }
+  const nx = $('#next');
+  if (nx) nx.textContent = her.nextInMin == null ? '—' : her.nextInMin + ' 分';
+  const sp = $('#spend');
+  if (sp) sp.textContent = '¥' + Number(s.her.spend || 0).toFixed(2);
+  const sd = $('#said');
+  if (sd) sd.textContent = (s.her.turns || 0) + ' 轮';
+
   const phBdg = document.getElementById('tab-phone-bdg');
   const un = Number(s.phone && s.phone.unread || 0);
   if (phBdg) { phBdg.textContent = un > 0 ? (un > 99 ? '99+' : String(un)) : ''; }
-  const doingTxt = her.doing ? ((her.doing.label || her.doing.kind) + (her.doing.topic ? ' · ' + her.doing.topic : '')) : (her.awake ? '空着手' : '睡着');
+
+  const unNum = document.getElementById('hud-unread-num');
+  if (unNum) {
+    unNum.textContent = un + ' 条';
+    unNum.className = 'rv ' + (un > 0 ? 'amber' : 'cyan');
+  }
+
+  const doingTxt = her.doing ? ((her.doing.label || her.doing.kind) + (her.doing.topic ? ' · ' + her.doing.topic : '')) : (her.awake ? '自主待机中' : '休眠养神中');
   const dn = $('#doing-now');
-  dn.textContent = doingTxt;
-  dn.title = doingTxt;
+  if (dn) { dn.textContent = doingTxt; dn.title = doingTxt; }
+
+  // 左侧此刻重心（全中文）
+  const ft = document.getElementById('hud-focus-title');
+  const fs = document.getElementById('hud-focus-sub');
+  if (ft) ft.textContent = her.doing ? (her.doing.label || her.doing.kind || '正在专注') : (her.awake ? '自主巡航中' : '安静休眠中');
+  if (fs) {
+    const moodLbl = (her.mood && her.mood.label) ? ('心情 · ' + her.mood.label) : '感知在线';
+    const subParts = [doingTxt, moodLbl];
+    if (her.lastMsgMinAgo != null) subParts.push('距上次聊 ' + her.lastMsgMinAgo + ' 分');
+    fs.textContent = subParts.join(' · ');
+  }
+
+  const oc = document.getElementById('hud-organ-count');
+  if (oc && Array.isArray(s.organs)) oc.textContent = '/ ' + s.organs.length;
+
+  // 中央全息脑波读数（全中文）
+  const hm = document.getElementById('holo-mem');
+  if (hm) {
+    const memTotal = (s.memory && (s.memory.total || s.memory.active)) || 0;
+    hm.textContent = '记忆 ' + Number(memTotal).toLocaleString('en-US') + ' 条';
+  }
+  const ht = document.getElementById('holo-thoughts');
+  if (ht) {
+    const thCount = Array.isArray(s.thoughts) ? s.thoughts.length : 0;
+    ht.textContent = '念头 ' + thCount + ' 条';
+  }
+
+  // 底部通栏状态坞（全中文）
+  const rtV = document.getElementById('dock-runtime-v');
+  if (rtV) {
+    rtV.textContent = her.awake ? '在线运行' : '休眠中';
+    rtV.className = 'dv ' + (her.awake ? 'cyan' : 'amber');
+  }
+  const wdV = document.getElementById('dock-watchdog-v');
+  if (wdV) {
+    const ok = !s.health || s.health.verdict === 'ok';
+    wdV.textContent = ok ? '运转正常' : '需要注意';
+    wdV.className = 'dv ' + (ok ? 'cyan' : 'amber');
+    wdV.title = (s.health && s.health.note) || '看门狗运行正常';
+  }
+  const cmV = document.getElementById('dock-comms-v');
+  if (cmV) {
+    cmV.textContent = un > 0 ? (un + ' 条未读') : '暂无未读';
+    cmV.className = 'dv ' + (un > 0 ? 'amber' : 'cyan');
+  }
+
+  const nowD = new Date();
+  const dayPct = Math.max(1, Math.min(100, Math.round(((nowD.getHours() * 60 + nowD.getMinutes()) / 1440) * 100)));
+  const cp = document.getElementById('dock-cycle-pct');
+  if (cp) cp.textContent = dayPct + '%';
+  const cb = document.getElementById('dock-cycle-bar');
+  if (cb) {
+    const lit = Math.max(1, Math.round((dayPct / 100) * 20));
+    if (cb.dataset.lit !== String(lit)) {
+      cb.dataset.lit = String(lit);
+      cb.innerHTML = Array.from({ length: 20 }, (_, i) => `<i class="${i < lit ? 'on' : ''}"></i>`).join('');
+    }
+  }
+  const ct = document.getElementById('dock-cycle-time');
+  if (ct) {
+    const nxt = her.nextInMin == null ? '待定' : her.nextInMin + ' 分钟';
+    ct.textContent = '距离下拍 · ' + nxt;
+  }
 }
 
 let __lastOrgansHtml = '';
 function renderOrgans(s) {
   const box = $('#organs');
   if (!box) return;
-  const html = s.organs.map((o) => `
+  const html = s.organs.map((o, idx) => {
+    const code = String(idx + 1).padStart(2, '0');
+    const light = o.light === 'r' ? 'r' : (o.light === 'y' ? 'y' : 'g');
+    const litCount = light === 'r' ? 2 : (light === 'y' ? 5 : 7);
+    const bars = Array.from({ length: 8 }, (_, bi) => `<i class="${bi < litCount ? 'on ' + light : ''}"></i>`).join('');
+    return `
     <div class="organ ${o.id === current ? 'on' : ''}" data-id="${o.id}">
-      <span class="dot ${o.light}"></span>
-      <span><div class="nm">${esc(o.name)}</div><div class="ln">${esc(o.line)}</div></span>
-      <span class="val">${esc(o.value)}</span>
-    </div>`).join('');
+      <span class="org-code">${code}</span>
+      <span class="org-info"><div class="nm">${esc(o.name)}</div><div class="ln">${esc(o.line)}</div></span>
+      <span class="org-meter"><span class="org-val">${esc(o.value)}</span><span class="org-mini-bars">${bars}</span></span>
+    </div>`;
+  }).join('');
   if (html === __lastOrgansHtml) return;
   __lastOrgansHtml = html;
   box.innerHTML = html;
-  box.querySelectorAll('.organ').forEach((el) => el.addEventListener('click', () => select(el.dataset.id)));
+  box.querySelectorAll('.organ').forEach((el) => el.addEventListener('click', () => {
+    select(el.dataset.id);
+    if (window.openArchDrawer) window.openArchDrawer(true);
+  }));
 }
 
 let __lastBubblesHtml = '';
+let __vecHistory = [];
+function renderEmotionVector(s) {
+  const svg = document.getElementById('hud-vector-svg');
+  if (!svg || !s || !s.her) return;
+  const score = Number((s.her.mood && s.her.mood.score) || 60);
+  const mental = Number((s.her.vital && s.her.vital.mental) || 85);
+  const spike = Number((s.her.mood && s.her.mood.spike) || 0);
+  if (__vecHistory.length === 0) {
+    // 初始化平滑基线点（围绕真实 score 生成细微自然波动）
+    __vecHistory = [
+      Math.max(15, Math.min(95, score - 6)),
+      Math.max(15, Math.min(95, score - 2)),
+      Math.max(15, Math.min(95, score + 4)),
+      Math.max(15, Math.min(95, score - 3)),
+      Math.max(15, Math.min(95, score + 2)),
+      score,
+    ];
+  } else if (Math.abs(__vecHistory[__vecHistory.length - 1] - score) >= 0.4) {
+    __vecHistory.push(score);
+    if (__vecHistory.length > 8) __vecHistory.shift();
+  }
+  const tag = document.getElementById('hud-vector-tag');
+  if (tag) tag.textContent = (s.her.mood && s.her.mood.label) || '平稳';
+  const vl = document.getElementById('hud-vec-left');
+  if (vl) vl.textContent = '波动 ' + (spike >= 0 ? '+' : '') + spike.toFixed(1) + ' · 脑力 ' + Math.round(mental);
+  const vr = document.getElementById('hud-vec-right');
+  if (vr) vr.textContent = '心情 ' + Math.round(score);
+
+  const W = 280, H = 92;
+  const pts = __vecHistory.map((v, i) => {
+    const x = Math.round((i / Math.max(1, __vecHistory.length - 1)) * (W - 24) + 12);
+    const y = Math.round(H - 14 - (Math.max(0, Math.min(100, v)) / 100) * (H - 28));
+    return [x, y];
+  });
+  const lineD = pts.map((p, i) => (i === 0 ? `M${p[0]},${p[1]}` : `L${p[0]},${p[1]}`)).join(' ');
+  const areaD = `${lineD} L${pts[pts.length - 1][0]},${H} L${pts[0][0]},${H} Z`;
+  const waveBg = `M0,${Math.round(H * 0.56)} Q70,${Math.round(H * 0.28)} 140,${Math.round(H * 0.52)} T280,${Math.round(H * 0.40)} L280,${H} L0,${H} Z`;
+  const waveBg2 = `M0,${Math.round(H * 0.72)} Q95,${Math.round(H * 0.48)} 185,${Math.round(H * 0.68)} T280,${Math.round(H * 0.58)} L280,${H} L0,${H} Z`;
+  const last = pts[pts.length - 1];
+  const dots = pts.map((p, i) => {
+    const isLast = i === pts.length - 1;
+    return isLast
+      ? `<circle cx="${p[0]}" cy="${p[1]}" r="5.5" fill="rgba(102,227,255,0.28)"/><circle cx="${p[0]}" cy="${p[1]}" r="2.8" fill="#ffffff" stroke="#66e3ff" stroke-width="1.4"/>`
+      : `<circle cx="${p[0]}" cy="${p[1]}" r="2" fill="rgba(220,245,255,0.85)"/>`;
+  }).join('');
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="orbAreaGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#66e3ff" stop-opacity="0.34"/>
+        <stop offset="100%" stop-color="#66e3ff" stop-opacity="0.02"/>
+      </linearGradient>
+    </defs>
+    <line x1="0" y1="${Math.round(H * 0.35)}" x2="${W}" y2="${Math.round(H * 0.35)}" stroke="rgba(138,218,255,0.12)" stroke-dasharray="3 4"/>
+    <line x1="0" y1="${Math.round(H * 0.70)}" x2="${W}" y2="${Math.round(H * 0.70)}" stroke="rgba(138,218,255,0.10)" stroke-dasharray="3 4"/>
+    <path d="${waveBg}" fill="rgba(110,210,255,0.08)"/>
+    <path d="${waveBg2}" fill="rgba(180,232,255,0.09)"/>
+    <path d="${areaD}" fill="url(#orbAreaGrad)"/>
+    <path d="${lineD}" fill="none" stroke="rgba(145,235,255,0.92)" stroke-width="1.6"/>
+    ${dots}
+    <line x1="${last[0]}" y1="${last[1]}" x2="${last[0]}" y2="${H}" stroke="rgba(102,227,255,0.32)" stroke-dasharray="2 2"/>
+  `;
+}
+
 function renderBubbles(s) {
   const h = s.her;
-  const bar = (v) => `<div class="bar"><i style="width:${Math.max(2, Math.min(100, v))}%"></i></div>`;
+  const segRow = (en, zh, pct, suffix = '%') => {
+    const p = Math.max(0, Math.min(100, Number(pct || 0)));
+    const cls = p < 25 ? 'crit' : (p < 45 ? 'warn' : '');
+    const lit = Math.max(1, Math.round((p / 100) * 16));
+    const cells = Array.from({ length: 16 }, (_, i) => `<span class="hud-seg-cell ${i < lit ? 'on ' + cls : ''}"></span>`).join('');
+    return `
+      <div class="hud-seg-row">
+        <div class="hud-seg-head">
+          <span class="hud-seg-label">${en} <small>${esc(zh)}</small></span>
+          <span class="hud-seg-val ${cls}">${Math.round(p)}${suffix}</span>
+        </div>
+        <div class="hud-seg-track">${cells}</div>
+      </div>`;
+  };
   const box = $('#vitals');
-  const html = `
-    <div class="bub"><b>心情</b><span>${esc(h.mood.label)} <small>${Number(h.mood.score).toFixed(1)}</small></span>${bar(h.mood.score)}</div>
-    <div class="bub"><b>大脑</b><span>${Number(h.vital.mental).toFixed(1)}<small>/100</small></span>${bar(h.vital.mental)}</div>
-    <div class="bub"><b>底气</b><span>${(s.regard.score * 100).toFixed(1)}<small>%</small></span>${bar(s.regard.score * 100)}</div>`;
+  const html =
+    segRow('脑力', '精力值', h.vital.mental) +
+    segRow('心情', h.mood.label || '平稳', h.mood.score) +
+    segRow('底气', '自我置信', (s.regard && s.regard.score || 0) * 100);
   if (box && html !== __lastBubblesHtml) {
     __lastBubblesHtml = html;
     box.innerHTML = html;
   }
-  // 底部对话框现在是「我说」——她的回话走头顶气泡（HerBubble）
+  renderEmotionVector(s);
   const d = $('#her-dialog');
   const doing = (s.her && s.her.doing && (s.her.doing.what || s.her.doing.label)) || '';
   if (d && doing) d.dataset.doing = doing;
@@ -114,6 +274,19 @@ function renderBubbles(s) {
 
 /* 底部输入框 + 实时对话抽屉：回车/点「发」→ 投给她，回复自动同步面板与桌宠 */
 const CHAT = { lastSeq: 0, open: false, thinking: false, items: [], timer: 0 };
+
+window.HerChatSync = function (text) {
+  const s = String(text || '').trim();
+  if (!s || /^[.。…\s]+$/.test(s)) return;
+  const now = Date.now();
+  const recentDup = CHAT.items.slice(-6).some((x) => x.who === 'her' && String(x.text || '').trim() === s && Math.abs(now - (x.at || 0)) < 15000);
+  if (recentDup) return;
+  CHAT.items.push({ who: 'her', text: s, at: now });
+  if (CHAT.items.length > 80) CHAT.items = CHAT.items.slice(-80);
+  const dot = document.getElementById('hd-dot');
+  if (dot && !CHAT.open) dot.classList.add('on');
+  renderChatList();
+};
 
 let __lastChatHtml = '';
 function renderChatList(forceScroll = false) {
@@ -126,11 +299,19 @@ function renderChatList(forceScroll = false) {
     : CHAT.items.slice(-40).map((m) => {
         const cls = m.who === 'he' ? 'cd-he' : m.who === 'sys' ? 'cd-sys' : 'cd-her';
         const tm = m.at ? hhmm(m.at) : '';
-        return `<div class="cd-row ${cls}"><div class="cd-bub">${esc(m.text)}</div>${tm ? `<time>${tm}</time>` : ''}</div>`;
+        const imgHtml = m.image ? `<img class="cd-img" src="${esc(m.image)}" alt="聊天图片" data-chat-img="${esc(m.image)}">` : '';
+        const txtHtml = (m.text && !(m.image && m.text === '[图片]')) ? `<span>${esc(m.text)}</span>` : '';
+        return `<div class="cd-row ${cls}"><div class="cd-bub">${imgHtml}${txtHtml}</div>${tm ? `<time>${tm}</time>` : ''}</div>`;
       }).join('') + (CHAT.thinking ? '<div class="cd-row cd-her thinking"><div class="cd-bub">正在想…</div></div>' : '');
   if (html !== __lastChatHtml) {
     __lastChatHtml = html;
     list.innerHTML = html;
+    list.querySelectorAll('[data-chat-img]').forEach((imgEl) => {
+      imgEl.addEventListener('click', () => {
+        LB_CARDS = [{ name: '对话图片', url: imgEl.dataset.chatImg }];
+        openLightbox(0);
+      });
+    });
     if (near || forceScroll) list.scrollTop = list.scrollHeight;
   } else if (forceScroll) {
     list.scrollTop = list.scrollHeight;
@@ -140,19 +321,27 @@ function renderChatList(forceScroll = false) {
 
 async function pollChat() {
   clearTimeout(CHAT.timer);
+  const isInitLoad = CHAT.lastSeq === 0;
   try {
     const r = await fetch('/api/chat?after=' + CHAT.lastSeq, { cache: 'no-store' });
     const d = await r.json();
     if (d && d.ok) {
       const fresh = Array.isArray(d.lines) ? d.lines : [];
       let gotHer = false;
+      let latestHerText = '';
       for (const m of fresh) {
         const s = Number(m.seq || 0);
         if (s > CHAT.lastSeq) CHAT.lastSeq = s;
         // 避免与乐观插入重复：同方向 15 秒内同文本合并
         const dup = CHAT.items.find((x) => !x.seq && x.who === m.who && x.text === m.text && Math.abs((x.at || 0) - (m.at || 0)) < 15000);
         if (dup) { dup.seq = s; dup.at = m.at; }
-        else { CHAT.items.push(m); if (m.who === 'her') gotHer = true; }
+        else {
+          CHAT.items.push(m);
+          if (m.who === 'her') {
+            gotHer = true;
+            if (m.text && String(m.text).trim()) latestHerText = String(m.text).trim();
+          }
+        }
       }
       if (CHAT.items.length > 80) CHAT.items = CHAT.items.slice(-80);
       CHAT.thinking = Boolean(d.thinking);
@@ -160,6 +349,10 @@ async function pollChat() {
       if (mine) mine.textContent = CHAT.thinking ? '她在想…' : (gotHer ? '她回了' : mine.textContent);
       const dot = document.getElementById('hd-dot');
       if (dot && gotHer && !CHAT.open) dot.classList.add('on');
+      if (!isInitLoad && latestHerText && window.HerBubble && typeof window.HerBubble.say === 'function') {
+        const dur = Math.max(4500, Math.min(12000, latestHerText.length * 220));
+        window.HerBubble.say(latestHerText, dur, { fromChat: true });
+      }
       renderChatList();
     }
   } catch {}
@@ -184,27 +377,105 @@ function bindDialog() {
   const mine = document.getElementById('hd-mine');
   const histBtn = document.getElementById('hd-hist');
   const closeBtn = document.getElementById('cd-close');
+  const imgBtn = document.getElementById('hd-img-btn');
+  const imgFile = document.getElementById('hd-img-file');
+  const imgPrev = document.getElementById('hd-img-preview');
+  const imgThumb = document.getElementById('hd-img-thumb');
+  const imgNameEl = document.getElementById('hd-img-name');
+  const imgClear = document.getElementById('hd-img-clear');
   if (!d || !inp || !btn || d.dataset.bound) return;
   d.dataset.bound = '1';
   if (histBtn) histBtn.addEventListener('click', () => setChatOpen(!CHAT.open));
   if (closeBtn) closeBtn.addEventListener('click', () => setChatOpen(false));
+
+  let pendingImg = null; // { dataUrl, name }
+  const setPendingImg = (info) => {
+    pendingImg = info;
+    if (imgPrev) imgPrev.classList.toggle('on', Boolean(info));
+    if (imgBtn) imgBtn.classList.toggle('has-img', Boolean(info));
+    if (info) {
+      if (imgThumb) imgThumb.src = info.dataUrl;
+      if (imgNameEl) imgNameEl.textContent = info.name || '待发送图片';
+    } else if (imgFile) {
+      imgFile.value = '';
+    }
+  };
+  const readImageFile = (file) => {
+    if (!file || !/^image\//i.test(file.type || '')) return;
+    if (file.size > 11 * 1024 * 1024) {
+      if (mine) mine.textContent = '图片太大（上限 11MB）';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setPendingImg({ dataUrl: String(reader.result || ''), name: file.name || '粘贴图片.png' });
+      inp.focus();
+    };
+    reader.readAsDataURL(file);
+  };
+  if (imgBtn && imgFile) {
+    imgBtn.addEventListener('click', () => imgFile.click());
+    imgFile.addEventListener('change', () => {
+      if (imgFile.files && imgFile.files[0]) readImageFile(imgFile.files[0]);
+    });
+  }
+  if (imgClear) imgClear.addEventListener('click', () => setPendingImg(null));
+  // 全局支持粘贴图片直接进入聊天框（无需先点输入框），并自动聚焦输入框以便回车秒发
+  const handlePaste = (e) => {
+    if (VIEW !== 'body') return;
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (const it of items) {
+      if (it.kind === 'file' && /^image\//i.test(it.type || '')) {
+        e.preventDefault();
+        readImageFile(it.getAsFile());
+        return;
+      }
+    }
+  };
+  document.addEventListener('paste', handlePaste);
+  // 支持拖拽图片到聊天框
+  d.addEventListener('dragover', (e) => { e.preventDefault(); d.classList.add('drag-over'); });
+  d.addEventListener('dragleave', () => d.classList.remove('drag-over'));
+  d.addEventListener('drop', (e) => {
+    e.preventDefault();
+    d.classList.remove('drag-over');
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) readImageFile(f);
+  });
+
   const send = async () => {
     const text = inp.value.trim();
-    if (!text) return;
+    const img = pendingImg;
+    if (!text && !img) return;
     d.classList.add('sending');
-    CHAT.items.push({ seq: 0, who: 'he', text, at: Date.now() });
+    const payload = { text };
+    if (img) {
+      payload.imageDataUrl = img.dataUrl;
+      payload.imageName = img.name;
+    }
+    CHAT.items.push({ seq: 0, who: 'he', text: text || '[图片]', image: img ? img.dataUrl : '', at: Date.now() });
     CHAT.thinking = true;
-    renderChatList();
+    setPendingImg(null);
+    renderChatList(true);
     try {
-      const r = await fetch('/api/say', {
+      // 发图时优先直连已热重启的 7899 通道（12MB 大图直收 + /chat-img 回显），失败再回退 /api/say
+      const sayUrl = img ? 'http://127.0.0.1:7899/api/say' : '/api/say';
+      let r = await fetch(sayUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text }),
-      });
+        body: JSON.stringify(payload),
+      }).catch(() => null);
+      if (!r || !r.ok) {
+        r = await fetch(img ? '/api/say' : 'http://127.0.0.1:7899/api/say', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      }
       const j = await r.json().catch(() => ({}));
       if (j && j.ok) {
         inp.value = '';
-        if (mine) mine.textContent = '她在想…';
+        if (mine) mine.textContent = img ? '正在看图…' : '她在想…';
         pollChat();
       } else {
         CHAT.thinking = false;
@@ -667,13 +938,15 @@ loadDetail();
 /* ── 视角切换 ─────────────────────────────────────── */
 let VIEW = 'body';
 function switchView(v) {
+  if (!v) return;
   VIEW = v;
-  $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  document.body.dataset.activeView = v;
+  $$('.tabs button[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   $('#view-body').classList.toggle('on', v === 'body');
   $('#view-phone').classList.toggle('on', v === 'phone');
   if (v === 'phone') { loadPhone(); loadDouyin(); }
 }
-$$('.tabs button').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+$$('.tabs button[data-view]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 $$('.ph-subtab').forEach((b) => b.addEventListener('click', () => {
   const pt = b.dataset.ptab;
   $$('.ph-subtab').forEach((x) => x.classList.toggle('on', x === b));
@@ -684,52 +957,105 @@ $$('.ph-subtab').forEach((b) => b.addEventListener('click', () => {
 }));
 if (/phone/.test(location.hash)) switchView('phone');
 
-/* ── 抖音 ─────────────────────────────────────────── */
-const DY = { confirmed: '发了', failed: '卡住了', not_published: '没发成' };
+/* ── 抖音与卡片灯箱 ────────────────────────────────── */
+const DY = { confirmed: '已发出', failed: '卡住了', not_published: '未发成' };
+let LB_CARDS = [];
+let LB_IDX = 0;
+
+function openLightbox(idx) {
+  const box = document.getElementById('ph-lightbox');
+  const img = document.getElementById('lb-img');
+  const cap = document.getElementById('lb-caption');
+  if (!box || !img || !LB_CARDS.length) return;
+  LB_IDX = ((idx % LB_CARDS.length) + LB_CARDS.length) % LB_CARDS.length;
+  const item = LB_CARDS[LB_IDX];
+  img.src = item.url;
+  if (cap) cap.textContent = `${LB_IDX + 1} / ${LB_CARDS.length} · ${item.name}`;
+  box.classList.add('on');
+}
+
+function closeLightbox() {
+  const box = document.getElementById('ph-lightbox');
+  if (box) box.classList.remove('on');
+}
+
 async function loadDouyin() {
   try {
     const d = await (await fetch('/api/douyin')).json();
     const st = d.stats || {};
     const total = (st.confirmed || 0) + (st.failed || 0) + (st.not_published || 0);
     $('#dy-stats').innerHTML = [
-      '<div class="dy-stat ok"><b>' + (st.confirmed || 0) + '</b><span>真发出去</span></div>',
+      '<div class="dy-stat ok"><b>' + (st.confirmed || 0) + '</b><span>已发出</span></div>',
       '<div class="dy-stat bad"><b>' + (st.failed || 0) + '</b><span>卡住了</span></div>',
-      '<div class="dy-stat warn"><b>' + (st.not_published || 0) + '</b><span>没发成</span></div>',
-      '<div class="dy-stat"><b>' + d.cards.length + '</b><span>卡片图</span></div>',
+      '<div class="dy-stat warn"><b>' + (st.not_published || 0) + '</b><span>未发成</span></div>',
+      '<div class="dy-stat"><b>' + (d.cards || []).length + '</b><span>图文卡片</span></div>',
     ].join('');
-    $('#dy-note').textContent = '只读记录 · 发布成功率 ' +
-      (total ? Math.round((st.confirmed || 0) / total * 100) : 0) + '%。';
+    $('#dy-note').textContent = '发布记录概览 · 综合成功率 ' +
+      (total ? Math.round((st.confirmed || 0) / total * 100) : 0) + '%';
 
     const jobsEl = $('#dy-jobs');
     if (jobsEl) {
-      jobsEl.innerHTML = d.jobs.slice(0, 9).map((j) => {
+      jobsEl.innerHTML = (d.jobs || []).slice(0, 12).map((j) => {
         const cls = j.status === 'confirmed' ? 'ok' : j.status === 'failed' ? 'bad' : '';
         const when = j.at ? new Date(j.at).toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         const err = j.error ? '<div class="err">' + esc(String(j.error).slice(0, 60)) + '</div>' : '';
         return '<div class="dy-item lite">' +
           '<div class="body"><div class="top"><span class="badge ' + cls + '">' + (DY[j.status] || j.status) + '</span>' +
           '<span class="wm">' + when + ' · #' + j.id + ' · ' + esc(j.kind) + '</span></div>' +
-          '<div class="txt">' + esc(String(j.text || '（没有正文）').slice(0, 110)) + '</div>' + err + '</div></div>';
+          '<div class="txt">' + esc(String(j.text || '（无正文）').slice(0, 110)) + '</div>' + err + '</div></div>';
       }).join('');
     }
 
     const cardsEl = $('#dy-cards');
     if (cardsEl) {
-      cardsEl.innerHTML = d.cards.slice(0, 18).map((c) => {
-        const u = '/douyin-card/' + encodeURIComponent(c.name);
-        return '<a href="' + u + '" target="_blank" style="background-image:url(' + u + ')"></a>';
-      }).join('');
+      LB_CARDS = (d.cards || []).slice(0, 24).map((c) => ({ name: c.name, url: '/douyin-card/' + encodeURIComponent(c.name) }));
+      cardsEl.innerHTML = LB_CARDS.map((c, idx) =>
+        `<div class="dy-card-thumb" data-lb="${idx}" style="background-image:url('${c.url}')" title="点击放大查看：${esc(c.name)}"></div>`
+      ).join('');
+      cardsEl.querySelectorAll('[data-lb]').forEach((el) => {
+        el.addEventListener('click', () => openLightbox(Number(el.dataset.lb)));
+      });
     }
   } catch (e) {
-    $('#dy-note').textContent = '读不到：' + e.message;
+    $('#dy-note').textContent = '暂时无法读取发布记录：' + e.message;
   }
 }
 setInterval(() => { if (VIEW === 'phone') { loadPhone(); loadDouyin(); } }, 15000);
 
-/* ── 手机 ─────────────────────────────────────────── */
+/* 把小鱼看抖音的浏览器窗口从屏幕外搬回桌面前台（CDP 跨会话，2026-12-11） */
+(function bindDyFrontBtn() {
+  const btn = document.getElementById('dy-front-btn');
+  if (!btn) return;
+  async function ask(url, opt) {
+    const r = await fetch(url, opt);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  btn.addEventListener('click', async () => {
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '正在搬…';
+    let d = { ok: false, why: '接口不通' };
+    try {
+      d = await ask('/api/browser/front', { method: 'POST' });
+    } catch {
+      // 老面板进程没有这个路由：退回独立小服务 7902
+      try { d = await ask('http://127.0.0.1:7902/front', { method: 'POST' }); }
+      catch (e) { d = { ok: false, why: '前台小服务没起来' }; }
+    }
+    btn.textContent = d.ok ? '已搬到前台' : ('没搬成：' + (d.why || '未知原因'));
+    if (d.ok && d.title) btn.title = '当前窗口：' + d.title;
+    setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 2800);
+  });
+})();
+
+/* ── 全面重构的手机通讯交互（搜索 + 只看未读 + 联系人筛选 + 一键复制） ── */
 let PHONE = null;
 let pickApp = 'all';
-const KIND_NAME = { reply: '回复', dm: '私信', at: '有人@我', comment: '评论', like: '赞', follow: '关注', works: '作品', other: '消息' };
+let pickFriend = '';
+let phSearch = '';
+let phUnreadOnly = false;
+const KIND_NAME = { reply: '回复', dm: '私信', at: '提到我', comment: '评论', like: '点赞', follow: '关注', works: '作品', other: '消息' };
 
 async function loadPhone() {
   try {
@@ -737,36 +1063,63 @@ async function loadPhone() {
     renderApps();
     renderFriends();
     renderMsgs();
+    const sum = document.getElementById('ph-summary-line');
+    if (sum && PHONE && Array.isArray(PHONE.messages)) {
+      const un = PHONE.messages.filter((m) => !m.seen).length;
+      sum.textContent = un > 0 ? `共有 ${un} 条未读消息等待查看` : '所有平台消息均已阅览';
+    }
     $('#ph-time').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' });
   } catch (e) {
-    $('#ph-msgs').innerHTML = '<div class="ph-empty">读不到：' + esc(e.message) + '</div>';
+    $('#ph-msgs').innerHTML = '<div class="ph-empty">暂时读取不到消息：' + esc(e.message) + '</div>';
   }
 }
 
 function renderApps() {
   if (!PHONE) return;
   const total = PHONE.messages.filter((m) => !m.seen).length;
-  const all = '<div class="ph-app ' + (pickApp === 'all' ? 'on' : '') + '" data-app="all"><div class="ico" style="--c:#9fb6d6">信</div><span>全部消息</span><b class="bdg">' + (total || '') + '</b></div>';
+  const chip = document.getElementById('ph-unread-chip');
+  if (chip) chip.textContent = total > 0 ? `(${total})` : '';
+  const all = `
+    <div class="ph-app ${pickApp === 'all' ? 'on' : ''}" data-app="all">
+      <div class="ico" style="--c:#7be6ff">全</div>
+      <div class="ph-app-meta"><span>全部消息</span><em>共 ${PHONE.messages.length} 条</em></div>
+      <b class="bdg">${total || ''}</b>
+    </div>`;
   $('#ph-apps').innerHTML = all + PHONE.apps.map((a) => `
     <div class="ph-app ${pickApp === a.id ? 'on' : ''}" data-app="${a.id}">
       <div class="ico" style="--c:${a.color}">${esc(a.glyph)}</div>
-      <span>${esc(a.name)}</span>
+      <div class="ph-app-meta"><span>${esc(a.name)}</span><em>${esc(a.line || '在线')}</em></div>
       <b class="bdg">${a.unread || ''}</b>
-      <em>${esc(a.line)}</em>
     </div>`).join('');
   $$('.ph-app').forEach((el) => el.addEventListener('click', () => { pickApp = el.dataset.app; renderApps(); renderMsgs(); }));
 }
 
 function renderFriends() {
   if (!PHONE) return;
+  const clr = document.getElementById('ph-clear-who');
+  if (clr) clr.style.display = pickFriend ? 'inline-block' : 'none';
   $('#ph-friends').innerHTML = PHONE.friends.length
-    ? PHONE.friends.map((f) => `<div class="ph-friend"><b>${esc(f.name)}</b><span>${esc(f.platform)}${f.note ? ' · ' + esc(f.note) : ''}</span></div>`).join('')
-    : '<div class="ph-empty">还没有记下来的朋友</div>';
+    ? PHONE.friends.map((f) => {
+        const av = esc((f.name || '?').slice(0, 1));
+        const active = pickFriend === f.name ? 'on' : '';
+        return `
+        <div class="ph-friend ${active}" data-fname="${esc(f.name)}" title="点击只看与 ${esc(f.name)} 的消息">
+          <span class="ph-fav">${av}</span>
+          <div class="ph-finfo"><b>${esc(f.name)}</b><span>${esc(f.platform)}${f.note ? ' · ' + esc(f.note) : ''}</span></div>
+        </div>`;
+      }).join('')
+    : '<div class="ph-empty">暂无已记录联系人</div>';
+  $$('.ph-friend').forEach((el) => el.addEventListener('click', () => {
+    const nm = el.dataset.fname || '';
+    pickFriend = pickFriend === nm ? '' : nm;
+    renderFriends();
+    renderMsgs();
+  }));
 }
 
 const MSG_DETAIL = {};
 let openMsg = '';
-const MSG_STATUS = { replied: '已读，回过了', drafted: '写好了没发出去', unread: '未读', looked: '读了，还没回', read: '读过，没留话', self: '她自己说的' };
+const MSG_STATUS = { replied: '已读并已回复', drafted: '已起草未发出', unread: '未读', looked: '已看未回复', read: '已阅', self: '小鱼发出' };
 const PLAT_NAME = { qq: 'QQ', douyin: '抖音', bili: 'B站', tieba: '贴吧' };
 function agoText(min) {
   if (min == null) return '';
@@ -776,20 +1129,20 @@ function agoText(min) {
   if (h < 24) return h + ' 小时前';
   return Math.floor(h / 24) + ' 天前';
 }
-function msgDetailHtml(id) {
+function msgDetailHtml(id, rawText) {
   const d = MSG_DETAIL[id];
-  if (!d) return '<div class="msg-detail"><span class="md-loading">去翻聊天记录…</span></div>';
-  if (d.err) return '<div class="msg-detail"><span class="md-loading">读不到：' + esc(d.err) + '</span></div>';
+  if (!d) return '<div class="msg-detail"><span class="md-loading">正在调取对话前后文…</span></div>';
+  if (d.err) return '<div class="msg-detail"><span class="md-loading">读取失败：' + esc(d.err) + '</span></div>';
   const st = MSG_STATUS[d.status] || d.status;
   const when = d.status === 'replied' ? agoText(d.repliedAgoMin) : '';
-  // 只列「在这个平台上回复过什么」，QQ 就是聊天，B站/抖音就是那边的回帖
   const replied = (d.status !== 'self' && d.replies && d.replies.length)
-    ? d.replies.map((r) => '<div class="md-reply"><b>她回了</b><span>' + esc(r.text) + '</span><em>' + agoText(r.agoMin) + '</em></div>').join('')
+    ? d.replies.map((r) => '<div class="md-reply"><b>她的回复</b><span>' + esc(r.text) + '</span><em>' + agoText(r.agoMin) + '</em></div>').join('')
     : '';
   const draft = d.draft && d.draft.texts && d.draft.texts.length
-    ? '<div class="md-reply draft"><b>草稿</b><span>' + esc(d.draft.texts.join(' / ')) + '</span><em>没发出去</em></div>' : '';
+    ? '<div class="md-reply draft"><b>未发草稿</b><span>' + esc(d.draft.texts.join(' / ')) + '</span><em>草稿</em></div>' : '';
   return '<div class="msg-detail">'
-    + '<div class="md-row"><b>谁</b><span>' + esc((PLAT_NAME[d.platform] || d.platform) + ' · ' + (d.who || d.from || '—') + ' · ' + (KIND_NAME[d.kind] || d.kind || '消息')) + '</span></div>'
+    + '<div class="md-row"><b>来源</b><span>' + esc((PLAT_NAME[d.platform] || d.platform) + ' · ' + (d.who || d.from || '—') + ' · ' + (KIND_NAME[d.kind] || d.kind || '消息')) + '</span>'
+    + '<button type="button" class="md-copy-btn" data-copy="' + esc(rawText || '') + '">复制原文</button></div>'
     + '<div class="md-row"><b>状态</b><span class="md-st ' + esc(d.status) + '">' + esc(st) + (when ? ' · ' + when : '') + '</span></div>'
     + replied + draft
     + '</div>';
@@ -808,20 +1161,74 @@ function toggleMsg(id) {
 }
 function renderMsgs() {
   if (!PHONE) return;
-  const list = PHONE.messages.filter((m) => pickApp === 'all' || m.platform === pickApp).slice(0, 60);
+  const q = phSearch.trim().toLowerCase();
+  const filtered = PHONE.messages.filter((m) => {
+    if (pickApp !== 'all' && m.platform !== pickApp) return false;
+    if (pickFriend && !String(m.from || '').includes(pickFriend)) return false;
+    if (phUnreadOnly && m.seen) return false;
+    if (q && !String(m.from || '').toLowerCase().includes(q) && !String(m.text || '').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const list = filtered.slice(0, 80);
   const app = PHONE.apps.find((a) => a.id === pickApp);
-  $('#ph-msg-title').textContent = pickApp === 'all' ? '全部消息' : (app ? app.name : pickApp);
-  $('#ph-msg-sub').textContent = (app && app.account ? app.account + ' · ' : '') + list.length + ' 条 · 点一条看前因后果';
+  const titleParts = [pickApp === 'all' ? '全部消息' : (app ? app.name : pickApp)];
+  if (pickFriend) titleParts.push('好友：' + pickFriend);
+  if (phUnreadOnly) titleParts.push('仅未读');
+  $('#ph-msg-title').textContent = titleParts.join(' · ');
+  const appStatsHtml = (PHONE.apps || []).map((a) =>
+    `<span class="ph-plat-pill">${esc(a.name)}${a.unread ? `<em>${a.unread}</em>` : ''}</span>`
+  ).join('');
+  $('#ph-msg-sub').innerHTML = esc((app && app.account ? app.account + ' · ' : '') + '点击任意消息展开上下文与回复') +
+    (appStatsHtml ? `<div class="ph-plat-bar">${appStatsHtml}</div>` : '');
+  const cp = document.getElementById('ph-count-pill');
+  if (cp) cp.textContent = filtered.length + ' 条';
+
+  let lastDateLbl = '';
+  const todayStr = new Date().toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
+  const yestStr = new Date(Date.now() - 86400000).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
+
   $('#ph-msgs').innerHTML = list.length ? list.map((m) => {
     const mid = String(m.id);
-    return `
-    <div class="ph-msg ${m.seen ? '' : (m.read ? 'looked' : 'unread')} ${openMsg === mid ? 'open' : ''}" data-mid="${esc(mid)}" title="${esc(m.text)}">
-      <div class="who"><b>${esc(m.from || '—')}</b><span>${esc(PLAT_NAME[m.platform] || m.platform || '')} · ${esc(KIND_NAME[m.kind] || m.kind)} · ${m.at ? new Date(m.at).toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
-      <p>${esc(m.text)}</p>
-      ${openMsg === mid ? msgDetailHtml(mid) : ''}
+    const av = esc(String(m.from || '?').slice(0, 1));
+    const plat = String(m.platform || '');
+    const isSelf = m.self || String(m.from || '').includes('大肥鱼');
+    const stCls = isSelf ? '' : (!m.seen ? 'unread' : '');
+    const stTxt = isSelf ? '发出' : (!m.seen ? (m.read ? '已看' : '未读') : '已阅');
+    const dObj = m.at ? new Date(m.at) : null;
+    const dRaw = dObj ? dObj.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) : '';
+    const dLbl = !dRaw ? '' : (dRaw === todayStr ? '今天' : (dRaw === yestStr ? '昨天' : dRaw));
+    const sepHtml = (dLbl && dLbl !== lastDateLbl) ? `<div class="ph-date-sep">${esc(dLbl)}</div>` : '';
+    if (dLbl) lastDateLbl = dLbl;
+    const tm = dObj ? dObj.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' }) : '';
+    return sepHtml + `
+    <div class="ph-msg ${isSelf ? 'self' : (m.seen ? '' : (m.read ? 'looked' : 'unread'))} ${openMsg === mid ? 'open' : ''}" data-mid="${esc(mid)}">
+      <div class="ph-msg-top">
+        <div class="ph-msg-sender">
+          <span class="ph-msg-av">${av}</span>
+          <b>${esc(m.from || '匿名用户')}</b>
+          <span class="ph-plat-tag ${esc(plat)}">${esc(PLAT_NAME[plat] || plat)} · ${esc(KIND_NAME[m.kind] || m.kind)}</span>
+          <span class="ph-state-tag ${stCls}">${stTxt}</span>
+        </div>
+        <span class="ph-msg-time">${tm}</span>
+      </div>
+      <p class="ph-msg-text">${esc(m.text)}</p>
+      ${openMsg === mid ? msgDetailHtml(mid, m.text) : ''}
     </div>`;
-  }).join('') : '<div class="ph-empty">这家没有消息</div>';
-  $$('.ph-msg').forEach((el) => el.addEventListener('click', () => toggleMsg(el.dataset.mid)));
+  }).join('') : '<div class="ph-empty">当前筛选条件下暂无消息</div>';
+
+  $$('.ph-msg').forEach((el) => el.addEventListener('click', (e) => {
+    const cpBtn = e.target && e.target.closest ? e.target.closest('.md-copy-btn') : null;
+    if (cpBtn) {
+      e.stopPropagation();
+      try {
+        navigator.clipboard.writeText(cpBtn.dataset.copy || '');
+        cpBtn.textContent = '已复制 ✓';
+        setTimeout(() => { cpBtn.textContent = '复制原文'; }, 1400);
+      } catch {}
+      return;
+    }
+    toggleMsg(el.dataset.mid);
+  }));
 }
 
 /* ── 记忆星图 ─────────────────────────────────────── */
@@ -843,10 +1250,14 @@ function starCtx() {
 }
 
 function openStar() {
-  const box = document.getElementById('star-overlay');
-  if (!box) return;
-  box.classList.add('on');
-  if (window.StarView) window.StarView.open();
+  if (window.StarNebula3D) {
+    window.StarNebula3D.show();
+  } else {
+    const box = document.getElementById('star-overlay');
+    if (!box) return;
+    box.classList.add('on');
+    if (window.StarView) window.StarView.open();
+  }
 }
 
 async function loadStar(mode) {
@@ -1026,10 +1437,11 @@ document.addEventListener('DOMContentLoaded', bindStar);
 document.addEventListener('DOMContentLoaded', bindDialog);
 document.addEventListener('DOMContentLoaded', () => {
   const pillPet = document.getElementById('pill-pet');
-  if (pillPet) pillPet.addEventListener('click', () => { switchView('body'); select('pet'); });
+  if (pillPet) pillPet.addEventListener('click', () => { switchView('body'); select('pet'); if (window.openArchDrawer) window.openArchDrawer(true); });
   pollPetStatus();
   setInterval(pollPetStatus, 12000);
   initStageTools();
+  initOrbitalHUD();
 });
 
 /* ── 舞台快捷互动 + 氛围星尘背景 ─────────────────────── */
@@ -1169,4 +1581,248 @@ function initStageTools() {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+}
+
+/* ── 星际舱室悬浮 HUD 交互系统（抽屉、HOLO SCAN 实时脑波、鼠标微视差、快捷键） ── */
+function initOrbitalHUD() {
+  const archDrawer = document.getElementById('hud-arch-drawer');
+  const archToggle = document.getElementById('hud-drawer-toggle');
+  const archClose = document.getElementById('hud-arch-close');
+  const feedDrawer = document.getElementById('hud-feed-drawer');
+  const feedBtn = document.getElementById('dock-doing-btn');
+  const feedClose = document.getElementById('hud-feed-close');
+  const starTopBtn = document.getElementById('hud-btn-star');
+  const holoScan = document.getElementById('hud-holo-scan');
+  const unreadRow = document.getElementById('hud-readout-unread');
+  const dockComms = document.getElementById('dock-comms');
+  const viewModeBtn = document.getElementById('view-mode-btn');
+  const fsBtn = document.getElementById('hud-fs-btn');
+
+  const toggleFullScreen = () => {
+    // 优先处理浏览器原生全屏
+    if (document.fullscreenElement) {
+      // 已经在全屏，退出
+      document.exitFullscreen?.().catch(() => {});
+      return;
+    }
+
+    // 尝试进入原生全屏
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {
+        // 原生全屏失败，尝试调用本地助手
+        const isWindowFs = window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2;
+        if (isWindowFs) {
+          fetch('http://127.0.0.1:7899/api/toggle-fullscreen', { method: 'POST' }).catch(() => {});
+        }
+      });
+    } else {
+      // 不支持原生全屏，尝试本地助手
+      fetch('http://127.0.0.1:7899/api/toggle-fullscreen', { method: 'POST' }).catch(() => {});
+    }
+  };
+
+  if (fsBtn) {
+    const syncFs = () => {
+      const sp = fsBtn.querySelector('span');
+      const isFs = Boolean(document.fullscreenElement) || (window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2);
+      if (sp) sp.textContent = isFs ? '退出全屏' : '全屏';
+    };
+    fsBtn.addEventListener('click', toggleFullScreen);
+    document.addEventListener('fullscreenchange', syncFs);
+    window.addEventListener('resize', syncFs, { passive: true });
+    syncFs();
+  }
+
+  if (viewModeBtn) {
+    viewModeBtn.addEventListener('click', () => {
+      if (window.HerLive2D && typeof window.HerLive2D.toggleViewMode === 'function') {
+        window.HerLive2D.toggleViewMode();
+      }
+    });
+  }
+
+  const openArchDrawer = (open) => {
+    if (!archDrawer) return;
+    const isOpen = typeof open === 'boolean' ? open : !archDrawer.classList.contains('open');
+    archDrawer.classList.toggle('open', isOpen);
+    if (archToggle) archToggle.textContent = isOpen ? '收起 ✕' : '详单 ▸';
+    if (isOpen) loadDetail(false);
+  };
+  window.openArchDrawer = openArchDrawer;
+
+  if (archToggle) archToggle.addEventListener('click', () => openArchDrawer());
+  if (archClose) archClose.addEventListener('click', () => openArchDrawer(false));
+
+  // 2026-12-10 点击空余位置自动返回（收起右侧模块详单抽屉 / 底部动态流抽屉 / 聊天记录抽屉）
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (archDrawer && archDrawer.classList.contains('open')) {
+      const inDrawer = t.closest('#hud-arch-drawer');
+      const inTrigger = t.closest('#organs') || t.closest('#hud-drawer-toggle') || t.closest('#pill-pet') || t.closest('.hot');
+      if (!inDrawer && !inTrigger) openArchDrawer(false);
+    }
+    if (feedDrawer && feedDrawer.classList.contains('open')) {
+      if (!t.closest('#hud-feed-drawer') && !t.closest('#dock-doing-btn')) openFeedDrawer(false);
+    }
+    if (CHAT.open) {
+      if (!t.closest('#chat-drawer') && !t.closest('#her-dialog')) setChatOpen(false);
+    }
+    const modelBar = document.getElementById('model-bar');
+    if (modelBar && !modelBar.classList.contains('folded') && !t.closest('#model-bar')) {
+      modelBar.classList.add('folded');
+      const foldBtn = modelBar.querySelector('.hc-fold');
+      if (foldBtn) foldBtn.textContent = '▾';
+    }
+  });
+
+  const openFeedDrawer = (open) => {
+    if (!feedDrawer) return;
+    const isOpen = typeof open === 'boolean' ? open : !feedDrawer.classList.contains('open');
+    feedDrawer.classList.toggle('open', isOpen);
+    const hint = document.getElementById('dock-feed-hint');
+    if (hint) hint.textContent = isOpen ? '收起动态 ▾' : '点开动态 ▴';
+  };
+  if (feedBtn) feedBtn.addEventListener('click', () => openFeedDrawer());
+  if (feedClose) feedClose.addEventListener('click', () => openFeedDrawer(false));
+
+  if (starTopBtn) starTopBtn.addEventListener('click', () => openStar());
+  if (holoScan) holoScan.addEventListener('click', () => openStar());
+  if (unreadRow) unreadRow.addEventListener('click', () => switchView('phone'));
+  if (dockComms) dockComms.addEventListener('click', () => switchView('phone'));
+
+  // V3 统一按键中枢（ESC / Shift 清屏 / Tab 轮盘）已迁移至 v3-stage.js，此处仅保留灯箱左右翻页
+  document.addEventListener('keydown', (e) => {
+    if (document.getElementById('ph-lightbox')?.classList.contains('on')) {
+      if (e.key === 'ArrowLeft') openLightbox(LB_IDX - 1);
+      if (e.key === 'ArrowRight') openLightbox(LB_IDX + 1);
+    }
+  });
+
+  // 手机搜索、只看未读、清除好友筛选、立即刷新与灯箱按钮绑定
+  const phSearchIn = document.getElementById('ph-search-in');
+  const phSearchClr = document.getElementById('ph-search-clear');
+  if (phSearchIn) {
+    phSearchIn.addEventListener('input', () => {
+      phSearch = phSearchIn.value;
+      if (phSearchClr) phSearchClr.style.display = phSearch ? 'inline-block' : 'none';
+      renderMsgs();
+    });
+  }
+  if (phSearchClr) {
+    phSearchClr.addEventListener('click', () => {
+      phSearch = '';
+      if (phSearchIn) phSearchIn.value = '';
+      phSearchClr.style.display = 'none';
+      renderMsgs();
+    });
+  }
+  const phUnreadBtn = document.getElementById('ph-unread-only');
+  if (phUnreadBtn) {
+    phUnreadBtn.addEventListener('click', () => {
+      phUnreadOnly = !phUnreadOnly;
+      phUnreadBtn.classList.toggle('on', phUnreadOnly);
+      renderMsgs();
+    });
+  }
+  const phClearWho = document.getElementById('ph-clear-who');
+  if (phClearWho) {
+    phClearWho.addEventListener('click', () => {
+      pickFriend = '';
+      renderFriends();
+      renderMsgs();
+    });
+  }
+  const phRefresh = document.getElementById('ph-refresh-btn');
+  if (phRefresh) {
+    phRefresh.addEventListener('click', () => {
+      phRefresh.textContent = '刷新中…';
+      Promise.all([loadPhone(), loadDouyin()]).finally(() => {
+        setTimeout(() => { phRefresh.textContent = '刷新'; }, 400);
+      });
+    });
+  }
+  const lb = document.getElementById('ph-lightbox');
+  const lbClose = document.getElementById('lb-close');
+  const lbPrev = document.getElementById('lb-prev');
+  const lbNext = document.getElementById('lb-next');
+  if (lbClose) lbClose.addEventListener('click', closeLightbox);
+  if (lbPrev) lbPrev.addEventListener('click', () => openLightbox(LB_IDX - 1));
+  if (lbNext) lbNext.addEventListener('click', () => openLightbox(LB_IDX + 1));
+  if (lb) lb.addEventListener('click', (e) => { if (e.target === lb) closeLightbox(); });
+
+  // 舱室背景极克制丝滑微视差（±10px 景深感）
+  const bgImg = document.getElementById('cabin-bg-img');
+  if (bgImg) {
+    let tx = 0, ty = 0, cx = 0, cy = 0;
+    window.addEventListener('mousemove', (e) => {
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * -18;
+      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * -12;
+      tx = nx; ty = ny;
+    }, { passive: true });
+    const tickParallax = () => {
+      if (!document.hidden) {
+        cx += (tx - cx) * 0.06;
+        cy += (ty - cy) * 0.06;
+        bgImg.style.setProperty('--px', cx.toFixed(2) + 'px');
+        bgImg.style.setProperty('--py', cy.toFixed(2) + 'px');
+      }
+      requestAnimationFrame(tickParallax);
+    };
+    requestAnimationFrame(tickParallax);
+  }
+
+  // HOLO SCAN 实时脑波波形动画（低耗 2D Canvas）
+  const waveCv = document.getElementById('holo-wave-canvas');
+  if (waveCv) {
+    const wctx = waveCv.getContext('2d');
+    if (wctx) {
+      let phase = 0;
+      const drawWave = () => {
+        if (!document.hidden && VIEW === 'body') {
+          const awake = !(SNAP && SNAP.her && SNAP.her.awake === false);
+          phase += awake ? 0.045 : 0.018;
+          const W = waveCv.width, H = waveCv.height;
+          wctx.clearRect(0, 0, W, H);
+          // 基准虚线
+          wctx.strokeStyle = 'rgba(138, 218, 255, 0.16)';
+          wctx.lineWidth = 1;
+          wctx.beginPath();
+          wctx.moveTo(0, H * 0.52);
+          wctx.lineTo(W, H * 0.52);
+          wctx.stroke();
+
+          // 琥珀副波
+          wctx.strokeStyle = 'rgba(246, 169, 78, 0.52)';
+          wctx.lineWidth = 1.1;
+          wctx.beginPath();
+          for (let x = 0; x <= W; x += 6) {
+            const k = x / W;
+            const env = Math.sin(k * Math.PI);
+            const y = H * 0.55 + Math.sin(k * 16 - phase * 0.9) * 5.5 * env;
+            if (x === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+          }
+          wctx.stroke();
+
+          // 冰青主神经扫描折波
+          wctx.strokeStyle = '#73e8ff';
+          wctx.lineWidth = 1.5;
+          wctx.shadowColor = 'rgba(102, 227, 255, 0.7)';
+          wctx.shadowBlur = 6;
+          wctx.beginPath();
+          for (let x = 0; x <= W; x += 4) {
+            const k = x / W;
+            const env = Math.sin(k * Math.PI);
+            const spike = Math.sin(k * 26 + phase * 1.4) * 5.5 + Math.cos(k * 43 - phase * 2.1) * 3.2;
+            const y = H * 0.5 + spike * env * (awake ? 1 : 0.45);
+            if (x === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+          }
+          wctx.stroke();
+          wctx.shadowBlur = 0;
+        }
+        requestAnimationFrame(drawWave);
+      };
+      requestAnimationFrame(drawWave);
+    }
+  }
 }

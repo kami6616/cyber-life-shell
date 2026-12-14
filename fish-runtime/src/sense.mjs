@@ -67,6 +67,10 @@ function classifyActivity(proc = '', title = '') {
   if (/qq|wechat|weixin|tim|discord|kook|telegram/.test(p)) {
     return { kind: 'social', label: '在聊天/刷消息' };
   }
+  // 外壳自己的面板/桌宠窗口（Nexus.exe 等），不是「在忙别的软件」
+  if (/^(nexus|cyberlife|cyber-life|fishpet|fishtray)/.test(p) || /赛博生命|cyber life/.test(t)) {
+    return { kind: 'with_me', label: '正开着我的面板' };
+  }
   if (/msedge|chrome|firefox|brave|browser|quark/.test(p)) {
     if (/小鱼|cyber life|127\.0\.0\.1:7901/.test(t)) return { kind: 'with_me', label: '正看着我的面板' };
     if (/github|docs|stackoverflow|mdn|deepseek|chatgpt|claude|gemini/.test(t)) return { kind: 'coding', label: '在查资料/研究技术' };
@@ -75,31 +79,50 @@ function classifyActivity(proc = '', title = '') {
   return { kind: 'other', label: '在忙别的软件' };
 }
 
-/** 异步轻采当前桌面有主窗口的活跃进程类别（纯 PowerShell 原生命令，免 C# 编译，500ms 内完成） */
+// 桌面小部件/皮肤类进程：它们会常驻前台，但绝不是「人在用的软件」
+const WIDGET_PROC = /^(rainmeter|wallpaper|wallpaperengine|dynamicwallpaper|upupoo|fences|fishpet|fishtray|explorer|textinputhost|shellhost)$/i;
+
+/** 异步轻采当前桌面有主窗口的活跃进程类别 + 用户真实空闲多久（纯 PowerShell 原生命令，约 200ms） */
 function probeForeground() {
   return new Promise((resolve) => {
     if (process.platform !== 'win32' || !fs.existsSync(PS)) return resolve(null);
+    const src = 'using System;using System.Runtime.InteropServices;public struct LASTINPUTINFO{public uint cbSize;public uint dwTime;}public class U32{[DllImport("user32.dll")]public static extern bool GetLastInputInfo(ref LASTINPUTINFO p);}';
     const ps = [
       '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;',
+      `$src='${src}';Add-Type -TypeDefinition $src;$li=New-Object LASTINPUTINFO;$li.cbSize=8;[void][U32]::GetLastInputInfo([ref]$li);'IDLE|'+([Environment]::TickCount-[long]$li.dwTime);`,
       "Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle -notmatch '^about:blank' -and $_.ProcessName -notmatch '^(TextInputHost|ApplicationFrameHost|SystemSettings|ShellExperienceHost|SearchHost|explorer|FishPet|FishTray)$' }",
       "| Sort-Object CPU -Descending | Select-Object -First 6 | ForEach-Object { $_.ProcessName + '|' + $_.MainWindowTitle }"
     ].join(' ');
-    execFile(PS, ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 5000, windowsHide: true }, (err, stdout) => {
+    execFile(PS, ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 6000, windowsHide: true }, (err, stdout) => {
       if (err || !stdout) return resolve(null);
-      const rows = String(stdout).trim().split(/\r?\n/).map((line) => {
+      let idleMs = 0;
+      const rows = [];
+      for (const line of String(stdout).trim().split(/\r?\n/)) {
+        if (line.startsWith('IDLE|')) { idleMs = Number(line.slice(5)) || 0; continue; }
         const idx = line.indexOf('|');
-        if (idx < 0) return null;
+        if (idx < 0) continue;
         const proc = line.slice(0, idx).trim();
         const title = line.slice(idx + 1).trim().replace(/[^\u4e00-\u9fa5a-zA-Z0-9_\-·\s.:()（）《》]/g, '').slice(0, 48);
-        return { proc, title, ...classifyActivity(proc, title) };
-      }).filter(Boolean);
-      if (!rows.length) return resolve({ proc: '', title: '', kind: 'idle', label: '桌面上没开主要软件' });
+        rows.push({ proc, title, ...classifyActivity(proc, title) });
+      }
+      if (!rows.length) return resolve({ proc: '', title: '', kind: 'idle', label: '桌面上没开主要软件', idleMs });
       // 优先挑出高辨识度活动；平台启动器 launcher 排在最后，绝不盖过实际工作/聊天窗口
       const prio = ['gaming', 'creative', 'coding', 'media', 'social', 'browsing', 'with_me', 'other', 'launcher'];
       rows.sort((a, b) => prio.indexOf(a.kind) - prio.indexOf(b.kind));
-      const top = rows[0];
+      const fresh = idleMs < 2 * 60_000; // 两分钟内有输入，才算「人正在用」
+      // 人刚动过：别让常驻的桌面小部件（Rainmeter 皮肤之类）冒充「他当前在用的软件」
+      let top = rows[0];
+      if (fresh) {
+        const real = rows.find((r) => !WIDGET_PROC.test(r.proc));
+        if (real && WIDGET_PROC.test(top.proc) && top.kind === 'other') top = real;
+      }
+      const idleMin = Math.round(idleMs / 60_000);
+      let out = { ...top, idleMs, idleMin, fresh };
+      if (!fresh && idleMin >= 30 && (top.kind === 'other' || top.kind === 'launcher' || WIDGET_PROC.test(top.proc))) {
+        out = { ...out, kind: 'idle', label: `电脑没人在动（前台挂着 ${top.proc} 这类小部件，已 ${Math.floor(idleMin / 60)} 小时没人碰）` };
+      }
       const others = [...new Set(rows.slice(1, 3).map((x) => x.label).filter((l) => l !== top.label && l !== '在忙别的软件'))];
-      resolve({ ...top, others });
+      resolve({ ...out, others });
     });
   });
 }
@@ -207,7 +230,7 @@ export async function sampleWorld({ now = Date.now(), lastMsgAt = 0 } = {}) {
     if (!prev || prev.kind !== act.kind) {
       if (prev && prev.kind && prev.kind !== 'idle' && s.activitySince) {
         const durMin = Math.round((now - s.activitySince) / 60_000);
-        if (durMin >= 35) {
+        if (durMin >= 10) {
           s.prevActivity = { ...prev, durMin, endedAt: now };
         }
       }
@@ -270,8 +293,14 @@ export function sensePromptLine({ now = Date.now(), isChat = true } = {}) {
     const dur = Math.max(0, Math.round((now - (s.activitySince || now)) / 60_000));
     const durTag = dur >= 20 ? `（约 ${dur} 分钟）` : '';
     const extra = Array.isArray(s.activity.others) && s.activity.others.length ? `，同时还开着${s.activity.others[0]}` : '';
+    const idleMin = Number(s.activity.idleMin || 0);
     if (s.activity.kind !== 'with_me') {
-      bits.push(`电脑这边现在${s.activity.label}${durTag}${extra}`);
+      // 前台看着有窗口 ≠ 人在用：小部件挂机时要照实说「没人动」，别让他被写成「在忙别的」
+      if (s.activity.fresh === false && idleMin >= 10) {
+        bits.push(`电脑那边他停手约 ${idleMin} 分钟了（前台只挂着 ${s.activity.proc || '没动静'}，别当他正在忙这个）`);
+      } else {
+        bits.push(`电脑这边现在${s.activity.label}${durTag}${extra}`);
+      }
     }
   }
   if (s.prevActivity && now - Number(s.prevActivity.endedAt || 0) < 25 * 60_000) {

@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她的手机（里世界）：只收、只存、只挂红点，不调模型、不写记忆。
 // 主人 2026-12-02 定的：采集和「知道」要分开。手机负责听，脑子负责想。
 // 一个独立进程（src/phone-run.mjs）按各自的间隔去外面收：私信、@、门铃、数据变动、作品状态。
@@ -10,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as MB from './mailbox.mjs';
 
-const ROOT = `${__CYBER_RT}`;
+const ROOT = ((process.env.DSH_HOME || '.') + '/fish-runtime');
 const DIR = path.join(ROOT, 'state', 'phone');
 const STATUS = path.join(DIR, 'status.json');
 const CURSOR = path.join(DIR, 'cursor.json');
@@ -66,7 +62,7 @@ async function collectStats(now) {
 async function collectBiliDm(now) {
   const cur = loadCursor();
   const since = Number(cur.biliDmTs || 0) || now - 60 * 60_000;
-  const mod = await import('file:///${__CYBER_RT}/src/vendor/channels/bilibili.js');
+  const mod = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/channels/bilibili.js'));
   const client = new mod.BiliClient({ log: () => {} });
   try { await client.restore?.(); } catch {}
   if (!client.loggedIn || client.authInvalid) return { ok: true, skipped: true, unconfigured: true, error: 'B站未配置登录' };
@@ -185,7 +181,7 @@ async function collectDouyinDm(now) {
 
 // —— 贴吧：有人 @ 我 / 回我 ——
 async function collectTiebaAts(now) {
-  const t = await import('file:///${__CYBER_RT}/src/vendor/tieba.js');
+  const t = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/tieba.js'));
   const cur = loadCursor();
   const seen = cur.tiebaAt || {};
   let list = [];
@@ -213,7 +209,7 @@ async function collectTiebaAts(now) {
 // —— 自己作品的状态：列表里多了什么、少了什么（B站走 HTTP，不动她的浏览器）——
 async function collectWorks(now) {
   const cur = loadCursor();
-  const mod = await import('file:///${__CYBER_RT}/src/vendor/channels/bilibili.js');
+  const mod = await import(('file:///' + (process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor/channels/bilibili.js'));
   const client = new mod.BiliClient({ log: () => {} });
   try { await client.restore?.(); } catch {}
   if (!client.loggedIn || client.authInvalid) return { ok: true, skipped: true, unconfigured: true, error: 'B站未配置登录' };
@@ -260,6 +256,15 @@ export async function phoneTick({ force = false, now = Date.now(), log = () => {
     }
     log(`${key} ${out[key]?.ok === false ? 'FAIL ' + (out[key].error || '') : (out[key]?.skipped ? 'skip(' + (out[key].error || 'idle') + ')' : 'ok')}`);
   }
+  try {
+    const SB = await import('./sensory-bus.mjs');
+    const TH = await import('./thalamus.mjs');
+    const deltas = await SB.collectSensoryDeltas(now);
+    if (deltas.length) {
+      const thRes = await TH.processSensoryEvents(deltas, { now });
+      out.sensory = { ok: true, count: deltas.length, potential: thRes.potential };
+    }
+  } catch {}
   st.at = now;
   saveStatus(st);
   return out;
@@ -275,7 +280,7 @@ export function phoneStatus() {
 export function phoneLine() {
   const c = MB.counts();
   if (!c.total) return '';
-  const NAME = { dm: '私信', comment: '评论', friend: '有人加你', like: '新关注/新赞', reply: '@ 你的', other: '别的', job: '锅' };
+  const NAME = { dm: '私信', comment: '评论', qq_group: 'QQ群聊', friend: '有人加你', like: '新关注/新赞', reply: '@ 你的', other: '别的', job: '后台任务' };
   const parts = Object.entries(c.byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => (NAME[k] ?? k) + ' ' + n);
   return '[手机上有 ' + c.total + ' 条没看（' + parts.join('、') + '）——想翻就翻，不想翻就先搁着]';
 }

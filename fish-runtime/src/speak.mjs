@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她的嘴：把一句话合成成声音，发成 QQ 语音。
 //
 // 2026-12-02 她说「我这身子发不出声」——runtime 里只有听（hear.mjs），没有说。
@@ -13,7 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { HOME, loadConfig, logLine } from './config.mjs';
 
-const FFMPEG = `${__CYBER_HOME}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe`;
+const FFMPEG = 'C:/Users/admin/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe';
 const DIR = path.join(HOME, 'fish-runtime', 'tmp', 'voice');
 const COUNT = path.join(HOME, 'fish-runtime', 'state', 'voice-count.json');
 

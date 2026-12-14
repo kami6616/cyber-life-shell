@@ -1,0 +1,63 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>phys probe</title>
+<style>html,body{margin:0;background:#202830}#c{display:block}</style></head><body>
+<script src="/vendor/pixi.min.js"></script>
+<script src="/vendor/live2dcubismcore.min.js"></script>
+<script src="/vendor/pixi-live2d-display-cubism4.min.js"></script>
+<script>
+window.__log = [];
+(async () => {
+  try {
+    const app = new PIXI.Application({ backgroundAlpha: 0, antialias: false, width: 420, height: 820, resolution: 1, preserveDrawingBuffer: true });
+    document.body.appendChild(app.view);
+    PIXI.live2d.config.autoUpdate = false;
+    const model = await PIXI.live2d.Live2DModel.from('/live2d/dfy/dfy.model3.json', { autoInteract: false, autoUpdate: false });
+    model.internalModel.renderer.setClippingMaskBufferSize(4096);
+    model.internalModel.motionManager.stopAllMotions();
+    // 只关呼吸和眨眼，物理保持开启（这就是面板的真实条件）
+    model.internalModel.breath = null;
+    model.internalModel.eyeBlink = null;
+    const s = Math.min(app.renderer.width / model.width, app.renderer.height / model.height);
+    model.scale.set(s);
+    model.x = (app.renderer.width - model.width * s) / 2;
+    model.y = (app.renderer.height - model.height * s) / 2;
+    app.stage.addChild(model);
+    const cm = model.internalModel.coreModel;
+    const n = cm.getParameterCount();
+    const idsRaw = cm._parameterIds || [];
+    const ids = [];
+    for (let i = 0; i < n; i++) {
+      const r = idsRaw[i];
+      ids.push(typeof r === 'string' ? r : (r && r.s !== undefined ? r.s : String(r)));
+    }
+    window.__ids = ids;
+    window.__m = model;
+    const idx = (id) => ids.indexOf(id);
+    function reset() { for (let i = 0; i < n; i++) cm.setParameterValueByIndex(i, cm.getParameterDefaultValue(i)); }
+    window.__reset = reset;
+    function draw() { model.update(16.7); app.renderer.render(app.stage); return app.renderer.extract.pixels(model); }
+    window.__diff = (a, b) => { let c = 0; const L = Math.min(a.length, b.length); for (let i = 0; i < L; i += 4) if (a[i] !== b[i] || a[i+1] !== b[i+1] || a[i+2] !== b[i+2] || a[i+3] !== b[i+3]) c++; return c; };
+    // 用 setParameterValueById 写（和 live2d.js 里一样），物理在场
+    window.__testById = (id, v) => {
+      reset();
+      const base = draw();
+      reset();
+      const i = idx(id);
+      if (i < 0) return -1;
+      // 连写两帧，模拟物理每帧重算后再写一次
+      cm.setParameterValueByIndex(i, v);
+      let got = draw();
+      cm.setParameterValueByIndex(i, v);
+      got = draw();
+      const d = window.__diff(base, got);
+      reset();
+      return d;
+    };
+    // 只在物理计算之后追加（模拟 addParameterValueById 的效果）
+    window.__readBack = (id) => { reset(); const i = idx(id); cm.setParameterValueByIndex(i, 30); draw(); return Number(cm.getParameterValueByIndex(i).toFixed(3)); };
+    reset(); draw();
+    window.__ready = 1;
+  } catch (e) { window.__log.push('boom ' + e.message); window.__ready = 1; }
+})();
+</script>
+</body></html>

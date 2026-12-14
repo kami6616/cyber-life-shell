@@ -1,0 +1,76 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>param probe</title>
+<style>html,body{margin:0;background:#202830}#c{display:block}</style></head><body>
+<script src="/vendor/pixi.min.js"></script>
+<script src="/vendor/live2dcubismcore.min.js"></script>
+<script src="/vendor/pixi-live2d-display-cubism4.min.js"></script>
+<script>
+window.__log = [];
+const log = (m) => { window.__log.push(String(m)); };
+(async () => {
+  try {
+    const app = new PIXI.Application({ backgroundAlpha: 0, antialias: false, width: 420, height: 820, resolution: 1, preserveDrawingBuffer: true });
+    document.body.appendChild(app.view);
+    PIXI.live2d.config.autoUpdate = false;
+    const model = await PIXI.live2d.Live2DModel.from('/live2d/dfy/dfy.model3.json', { autoInteract: false, autoUpdate: false });
+    model.internalModel.renderer.setClippingMaskBufferSize(4096);
+    model.internalModel.motionManager.stopAllMotions();
+    // 关掉自我驱动，只留我们要测的参数
+    model.internalModel.breath = null;
+    model.internalModel.eyeBlink = null;
+    model.internalModel.physics = null;
+    const s = Math.min(app.renderer.width / model.width, app.renderer.height / model.height);
+    model.scale.set(s);
+    model.x = (app.renderer.width - model.width * s) / 2;
+    model.y = (app.renderer.height - model.height * s) / 2;
+    app.stage.addChild(model);
+    const cm = model.internalModel.coreModel;
+    window.__m = model; window.__cm = cm; window.__app = app;
+
+    const nParams = cm.getParameterCount();
+    const idsRaw = cm._parameterIds || cm.parameterIds || [];
+    window.__params = [];
+    for (let i = 0; i < nParams; i++) {
+      const raw = idsRaw[i];
+      const idStr = typeof raw === 'string' ? raw : (raw && raw.s !== undefined ? raw.s : String(raw));
+      window.__params.push({ id: idStr, min: cm.getParameterMinimumValue(i), def: cm.getParameterDefaultValue(i), max: cm.getParameterMaximumValue(i) });
+    }
+
+    function reset() {
+      for (let i = 0; i < nParams; i++) cm.setParameterValueByIndex(i, cm.getParameterDefaultValue(i));
+    }
+    window.__reset = reset;
+
+    function draw() { model.update(16.7); app.renderer.render(app.stage); return app.renderer.extract.pixels(model); }
+
+    window.__pixels = () => draw();
+    window.__diff = (a, b) => {
+      let n = 0;
+      const len = Math.min(a.length, b.length);
+      for (let i = 0; i < len; i += 4) {
+        if (a[i] !== b[i] || a[i+1] !== b[i+1] || a[i+2] !== b[i+2] || a[i+3] !== b[i+3]) n++;
+      }
+      return n;
+    };
+
+    // 试一个参数：设到 min / max，各画一次，和默认比，返回改变像素数
+    window.__test = (id, v) => {
+      const idx = window.__params.findIndex((p) => p.id === id);
+      if (idx < 0) return -1;
+      reset();
+      const base = window.__pixels();
+      reset();
+      cm.setParameterValueByIndex(idx, v);
+      const got = window.__pixels();
+      const d = window.__diff(base, got);
+      reset();
+      return d;
+    };
+
+    reset();
+    window.__ready = 1;
+    log('ok');
+  } catch (e) { window.__ready = 1; log('boom ' + e.message); }
+})();
+</script>
+</body></html>

@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她自己的浏览器管家：起、看住、端口变了自动认（不依赖 dsh-douyin-browser-local）
 // 2026-11-30：插件停掉后，抖音的私信/主页/发布/评论全靠这只 Edge。
 import { spawn, execFileSync } from 'node:child_process';
@@ -12,7 +8,7 @@ import { RUNTIME_ROOT } from './root.mjs';
 
 const RT = RUNTIME_ROOT;
 const STATE = path.join(RT, 'state', 'browser.json');
-const PROFILE = `${__CYBER_HOME}/.dsh/fish-soul/douyin-browser/edge`;
+const PROFILE = ((process.env.DSH_HOME || '.') + '/fish-soul/douyin-browser/edge');
 const AUTH_FLAG = path.join(PROFILE, 'douyin-auth.ok');
 const PORT_DEFAULT = 47890;
 const EDGE_PATHS = [
@@ -99,6 +95,10 @@ let _lastStartAt = 0;
 let _failStreak = 0;
 let _cooldownUntil = 0;
 
+function readState() {
+  try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { return {}; }
+}
+
 // 保证浏览器在（不在就拉起来）。未配置抖音渠道直接跳过；连续超时自动退避熔断（5m → 30m）防 Edge 堆进程。
 export async function ensureBrowser({ waitMs = 40_000, force = false } = {}) {
   if (!force && !isDouyinBrowserConfigured()) {
@@ -108,18 +108,25 @@ export async function ensureBrowser({ waitMs = 40_000, force = false } = {}) {
   if (await alive('http://127.0.0.1:' + PORT_DEFAULT)) return { ok: true, port: PORT_DEFAULT, started: false };
   const p = cdpPort();
   if (p && await alive('http://127.0.0.1:' + p)) return { ok: true, port: p, started: false };
+  // 同步跨进程共享冷却状态，避免 run.mjs 与 phone-run.mjs 双进程撞车拉浏览器
+  const shared = readState();
+  const sharedCd = Number(shared.cooldownUntil || 0);
+  const sharedAt = Number(shared.at || 0);
+  if (sharedCd > _cooldownUntil) _cooldownUntil = sharedCd;
+  if (Number(shared.failStreak || 0) > _failStreak) _failStreak = Number(shared.failStreak || 0);
   // 连续失败退避熔断：避免每 40 秒无限循环拉起 Edge
   if (!force && _cooldownUntil > Date.now()) {
     const leftMin = Math.ceil((_cooldownUntil - Date.now()) / 60_000);
     return { ok: false, cooldown: true, error: `浏览器启动连续失败，冷却中（还剩 ${leftMin} 分钟）` };
   }
-  // 别在 20 秒内重复拉：启动本身要十几秒
-  if (Date.now() - _lastStartAt < 20_000) {
+  // 别在 25 秒内重复拉（含跨进程）：启动本身要十几秒
+  if (Date.now() - Math.max(_lastStartAt, sharedAt) < 25_000) {
     const again = cdpPort({ fresh: true });
     if (again && await alive('http://127.0.0.1:' + again)) return { ok: true, port: again, started: false };
     return { ok: false, error: '刚拉过一次，浏览器还没起来' };
   }
   _lastStartAt = Date.now();
+  saveState({ at: _lastStartAt, port: 0, started: 0, failStreak: _failStreak, cooldownUntil: _cooldownUntil });
   const exe = edgeExe();
   if (!exe) { log('no-edge'); return { ok: false, error: '找不到 msedge.exe' }; }
   try { fs.mkdirSync(PROFILE, { recursive: true }); } catch {}

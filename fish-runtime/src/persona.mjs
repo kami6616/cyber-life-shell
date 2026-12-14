@@ -1,8 +1,4 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
-﻿import { sceneNudge } from './scenes.mjs';
+import { sceneNudge } from './scenes.mjs';
 import * as MB from './mailbox.mjs';
 import { phoneLine } from './phone.mjs';
 import { arcLines } from './arc.mjs';
@@ -10,7 +6,10 @@ import { draftLines } from './drafts.mjs';
 import { ordersLines } from './orders.mjs';
 import { thingsLines } from './decide.mjs';
 import { attentionLines } from './attention.mjs';
-import { thoughtLines, recalled as thoughtRecalled } from './thought.mjs';
+import { thoughtLines, recalled as thoughtRecalled, streamSummary } from './thought.mjs';
+import { rewriteQuery, filterWindowDup, rerankWithContext } from './memory-rerank.mjs';
+import { buildSpatiotemporalAnchor } from './spatiotemporal.mjs';
+import { IDENTITY_CONTRACT } from './prompt-slots.mjs';
 import { shortboardLines, skillLines, restartLines, borrowLines } from './herbooks.mjs';
 // 提示词：人格正本 + 这一轮的上下文（记忆/最近说过的话/时间）
 import { echoLines } from './echo.mjs';
@@ -22,6 +21,8 @@ import { loadPersona } from './config.mjs';
 import { maybeSnapshot } from './soulguard.mjs';
 import * as rules from './rules.mjs';
 import { recall, recentMemory, recentSaid, openDb, coreLines } from './memory.mjs';
+// 2026-12-13：buildSystemParts 是同步函数，里面不能 await import，改成静态导入（原来那两处 await 让整个模块语法错误）
+import * as INTEG from './integrity-check.mjs';
 import { fuzzLines } from './forget.mjs';
 import { contextForPrompt } from './context.mjs';
 import { workingLines } from './wm.mjs';
@@ -43,6 +44,7 @@ import { hoursAwake, loadState, moodNow, tiredness } from './state.mjs';
 import { thinkLines } from './thinkbook.mjs';
 import { skeletonLine } from './skeleton.mjs';
 import { consequenceLines, catchphraseLines } from './consequence.mjs';
+import { lessonsPromptBlock } from './lessons.mjs';
 import { blindSpotLine } from './tools.mjs';
 import { stripMarkers } from './text.mjs';
 import { loopLines } from './decide.mjs';
@@ -74,6 +76,7 @@ import { valuesLine, externalLines } from './values.mjs';
 import { freshLines } from './fresh.mjs';
 import { askDshLines, listAsksDsh } from './askdsh.mjs';
 import { needLines } from './books.mjs';
+import { diarySecretForHer } from './panel-vault.mjs';
 import { selfGoalLines } from './decide.mjs';
 import { overridesLines } from './overrides.mjs';
 import { demandLines } from './books.mjs';
@@ -215,6 +218,11 @@ function buildSystemParts({ purpose = 'chat' } = {}) {
       const __cp = catchphraseLines();
       if (__cp) { lines.push(__cp); lines.push(''); }
     } catch {}
+    // 2026-12-10 主人教导与词气解耦词库：让最近认真教的规矩和词句稳稳进脑，不左耳进右耳出
+    try {
+      const __ls = lessonsPromptBlock();
+      if (__ls) { lines.push(__ls); lines.push(''); }
+    } catch {}
     try {
       const __arc = arcLines();
       if (__arc) { lines.push(__arc); lines.push(''); }
@@ -251,6 +259,19 @@ function buildSystemParts({ purpose = 'chat' } = {}) {
     try { const __at = attentionLines(); if (__at) { lines.push(__at); lines.push(''); } } catch {}
     try { const __ol = ordersLines(); if (__ol) { lines.push(__ol); lines.push(''); } } catch {}
     try { const ow = owedLines(Date.now()); if (ow) { lines.push(ow); lines.push(''); } } catch {}
+    // 2024-12-14 言行一致性检查：只呈现信号，让她自己决定
+    try {
+      const st = loadState();
+      if (st.integrityIssues && st.integrityIssues.length > 0) {
+        const integrityText = INTEG.integrityPrompt(st.integrityIssues);
+        if (integrityText) { lines.push(integrityText); lines.push(''); }
+      }
+      // 惯性回应检测
+      if (st.habitualDetection && st.habitualDetection.detected) {
+        const habitualText = INTEG.habitualResponsePrompt(st.habitualDetection);
+        if (habitualText) { lines.push(habitualText); lines.push(''); }
+      }
+    } catch {}
     try { const m = mineLines(); if (m.length) { lines.push(...m); lines.push(''); } } catch {}
     try { const __sb = shortboardLines(); if (__sb) { lines.push(__sb); lines.push(''); } } catch {}
     try { const __sk = skillLines(); if (__sk) { lines.push(__sk); lines.push(''); } } catch {}
@@ -260,13 +281,13 @@ function buildSystemParts({ purpose = 'chat' } = {}) {
   }
 
   if (!isChat) {
-    lines.push('[顺手可查的工具（别瞎编；真遇到问题先查实情/读代码日志再改并验证，别靠猜）]');
-    lines.push('- 查状态/平台收发/数据：self_state / phone(refresh实时刷抖音B站最新私信, read精确读某人会话, open翻未读, reply跨平台发私信, status全平台自检) / my_money / my_stats / project / toolbook');
-    lines.push('- 身份与外联铁律：严格看工具返回的「[主人｜...] / [非主人·陌生账号]」按账号认人，严禁把陌生人或朋友错认成主人；让回外网私信必须走 phone(refresh/read/reply)，绝不用野生 dy_eval 瞎扒；绝不拿旧记忆里别人当刚回过，没拿到 ✅ 已真实发送 回执前严禁说「已经回了」。');
-    lines.push('- 读改查与排错：grep / find_file / fs_list / fs_read(大文件可按 start_line/end_line 分段读) / edit_file / fs_write / sh / open_url / web_search / desk / look_screen');
-    lines.push('- 创作与外网社交：draw / storyboard / douyin_post / douyin_reply / bili_upload / bili_reply / dm_someone(支持QQ/B站/抖音) / tieba / meme');
-    lines.push('- 身体表情与自造工具：model_ctl（切换表情/动作/体型）；重复卡壳的活可用 build_tool 造进 mine/；大活叫 deep_help。');
-    lines.push('- 还有些工具（画图/视频/上传/桌面/学东西/造工具/深度研究…）平时没挂在我身上，要用先调 more_tools 说一声，下一轮就挂上来。');
+    lines.push('[外联与排错铁律]');
+    lines.push('- 严格看工具返回的身份标记按账号认人，绝不把陌生人错认成主人；没拿到 ✅ 已真实发送 回执前严禁说「已经回了」；遇到问题先查源码/日志再动手，其余工具不够用时调 more_tools。');
+  } else {
+    try {
+      const __ds = diarySecretForHer();
+      if (__ds) { lines.push(''); lines.push(__ds); }
+    } catch {}
   }
   const __stable = lines.slice(0, __stableEnd).join('\n');
   const __vol = lines.slice(__stableEnd).join('\n');
@@ -275,7 +296,7 @@ function buildSystemParts({ purpose = 'chat' } = {}) {
 
 /** 老接口：拼好的整段 system 提示（内容/顺序与以前完全一致）。 */
 export function systemPrompt(opts = {}) {
-  return buildSystemParts(opts).text;
+  return IDENTITY_CONTRACT + '\n\n' + buildSystemParts(opts).text;
 }
 
 /**
@@ -284,7 +305,13 @@ export function systemPrompt(opts = {}) {
  * 调用方把稳定段单独作为第一条 system 消息（工具 schema 一起算前缀），每次心跳就能白拿这一大段。
  */
 export function systemPromptParts(opts = {}) {
-  return buildSystemParts(opts);
+  const p = buildSystemParts(opts);
+  const stable = IDENTITY_CONTRACT + '\n\n' + p.stable;
+  return {
+    stable,
+    volatile: p.volatile,
+    text: p.volatile ? stable + '\n' + p.volatile : stable,
+  };
 }
 
 /** 她这会儿是什么状态，一句话自然体感（只说有变化的地方，不喂静态情绪标签防止复读） */
@@ -324,36 +351,49 @@ export function stateLine(state, now = Date.now()) {
 // 2026-12-01 主人问「她想的事会不会触发记忆检索和弹跳」——原来只有她自己调 recall 工具才会翻。
 // 现在：只要这一轮有文字输入（他说的、她自己的念头、要做的题目），就先在库里按词找 6 条，
 // 再拿第一条的关键词做一跳（免得只撞到字面相同的）。只在提示词里加一小段，不做判断。
-function memoryRecallLines(db, text) {
-  const out = [];
+async function memoryRecallLines(db, text, ctx = null) {
+  const rawList = [];
   try {
-    const q = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-    if (q.length < 4) return out;
+    const turns = Array.isArray(ctx?.turns) ? ctx.turns : [];
+    const q = rewriteQuery(String(text || '').replace(/\s+/g, ' ').trim(), turns).slice(0, 140);
+    if (q.length < 4) return [];
     const seen = new Set();
     const push = (r) => {
       if (!r || seen.has(r.id)) return;
       seen.add(r.id);
       const c = String(r.content || '').replace(/\s+/g, ' ').trim();
       if (c.length < 4) return;
-      out.push(c.slice(0, 70));
+      rawList.push({ id: r.id, score: r.score ?? r.importance ?? 0, content: c.slice(0, 90), keywords: r.keywords });
     };
     const first = recall(db, q, { limit: 5 }) || [];
     first.forEach(push);
     const kw = String(first[0]?.keywords || '').split(/[,\s，、]+/).filter((x) => x && x.length >= 2).slice(0, 2);
     for (const k of kw) {
-      if (out.length >= 6) break;
+      if (rawList.length >= 6) break;
       for (const r of recall(db, k, { limit: 2 }) || []) {
-        if (out.length >= 6) break;
+        if (rawList.length >= 6) break;
         push(r);
       }
     }
+    const deduped = filterWindowDup(rawList, turns);
+    const kept = await rerankWithContext(text, deduped, { useLlm: deduped.length > 0 });
+    return kept.map((r) => String(r.content || '').slice(0, 70));
   } catch { /* 翻不到就当没想起来 */ }
-  return out;
+  return [];
 }
 
 export async function turnPrompt(db, { text, channelId, from, purpose = 'chat', now = Date.now(), ctx = null, state = null, ache = null, qvec = null, bias = null, askLine = '' }) {
   const isChat = purpose === 'chat';
   const lines = [];
+
+  // 0. 统一连续意识流主轴 + 权威第一人称时空锚点
+  try {
+    const __stream = streamSummary({ state, jobLines: jobLines() });
+    const __anchor = buildSpatiotemporalAnchor({ channelId, now });
+    if (__stream) lines.push(__stream);
+    if (__anchor) lines.push(__anchor);
+    if (__stream || __anchor) lines.push('');
+  } catch {}
 
   // 1. 当前即时体感（合并去重：不再在闲聊里堆 4 套平行情绪标签，避免模型字面背诵「心里不堵」「挺平」）
   const st = stateLine(state, now);
@@ -653,7 +693,7 @@ function trimSummary(text, max) {
 // 2026-12-01：他发的话没接上（模型没调通、或者她当时没写），别让它无声无息消失。
 function unrepliedLines(now = Date.now()) {
   try {
-    const p = `${__CYBER_RT}/state/unreplied.json`;
+    const p = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/unreplied.json');
     const raw = fs.readFileSync(p, 'utf8');
     const arr = JSON.parse(raw);
     if (!Array.isArray(arr) || !arr.length) return '';

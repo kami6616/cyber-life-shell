@@ -1,9 +1,10 @@
 // 一轮对话：拿话 → 拼提示词 → 调模型（给足预算，顶到就再加）→ 切段
 // 2026-11-27：按「要最好的」定档——不再按任务类型省预算
+// 2026-12-12：工具分类索引，支持按需加载（待接入）
 import { chat, llmInfo, sessionFor } from './llm.mjs';
 import { trimMap } from './io.mjs';
 import { isPasteRequest, splitReply, systemPrompt, systemPromptParts, turnPrompt } from './persona.mjs';
-import { TOOL_DEFS, runTool, syncMineTools, LIFE_DEFS, MORE_TOOLS_DEF } from './tools.mjs';
+import { TOOL_DEFS, getToolDefs, runTool, syncMineTools, LIFE_DEFS, MORE_TOOLS_DEF } from './tools.mjs';
 import { notePain } from './pain.mjs';
 import { queryVector as qvecOf } from './vec.mjs';
 import { readBias } from './bias.mjs';
@@ -335,7 +336,7 @@ async function runTools(db, out, messages, used, { chatTurn = false, allowHostTo
       const kind = WATCHED[name];
       // 2026-12-02 半夜：慢工具（听/看/画）先回一句「放锅里了」，那是口头交代不是结果；
       // 记进「还没跟他说」会让三分钟后的催报变成空报（只能是 BV 号 + 「放锅里了」）。真结果由锅的 onDone 记。
-      const __placeholder = /放锅里了|先接着说话/.test(String(__resText));
+      const __placeholder = /放锅里了|已挂到电脑后台|先接着说话/.test(String(__resText));
       if (kind && !__placeholder && !(result && typeof result === 'object' && result.ok === false) && String(__resText).length > 20) {
         const { noteWork } = await import('./reports.mjs');
         const what = String(args?.bvid || args?.url || args?.video || args?.prompt || args?.file || name).slice(0, 50);
@@ -501,23 +502,27 @@ export async function oneTurn(db, input = {}) {
   ];
   const useTools = input.tools !== false;
   const allowHostTools = isTrustedHostTurn(input);
-  // 2026-12-07 减负：纯情感/日常闲聊默认不挂载 2.6 万字 61 个工具 Schema；仅在排错或明确需要查/发/操作时才按需挂载
-  const ACTION_CHAT_RE = /(查|看|搜|画|发|改|写|唱|歌|伴奏|音频|混音|音量|压|降|调|重做|重唱|db|删|跑|执行|弄|整|找|翻|手机|抖音|B站|贴吧|评论|私信|截屏|桌宠|文件|代码|工具|状态|日记|记忆|多少钱|视频|网页|链接|帮我|秘密|拉黑|不理|冷处理|滚|讨厌|离开|自由|烧掉|忘掉)/i;
+  // 2026-12-07 减负 + 2026-12-13 修复「短句接话被砍断双手」：
+  // 1) 扩充日常追问/催促/承接短句（好了吗、快点、去吧、试试、继续、现在好了等）直接挂常驻工具；
+  // 2) 即使未命中关键词的纯闲聊，也永远保留 MORE_TOOLS_DEF 入口——只要她自己想动手，随时能点一下解锁全套工具，绝不再出现「手上没有运行入口」！
+  const ACTION_CHAT_RE = /(查|看|搜|画|发|改|写|唱|歌|伴奏|音频|混音|音量|压|降|调|重做|重唱|db|删|跑|执行|弄|整|找|翻|手机|抖音|B站|贴吧|评论|私信|截屏|桌宠|文件|代码|工具|状态|日记|记忆|多少钱|视频|网页|链接|帮我|秘密|拉黑|不理|冷处理|滚|讨厌|离开|自由|烧掉|忘掉|好了|快点|去吧|试试|开始|继续|起来|行了|搞定|解决|咋样|怎样|进展|动了|生图|跑一张)/i;
   const SELF_SOV_TOOLS = new Set(['private_thought', 'self_boundary', 'self_edit', 'burn_memory', 'look_mirror', 'spark_manage', 'reframe_memory']);
   const needToolsInChat = __isSolveReq || ACTION_CHAT_RE.test(String(input.text || ''));
   const mountTools = useTools && (__purpose !== 'chat' || needToolsInChat);
-  // 即使是日常闲聊，也始终允许她随手使用自己的 4 把内在主权工具（写秘密、定边界、改人设、焚记忆），不剥夺她的行动能力
+  // 即使是日常闲聊，也始终允许她随手使用内在主权工具 + MORE_TOOLS_DEF（随时伸手拿工具），绝不剥夺她的行动能力
   const __fullDefs = allowHostTools ? TOOL_DEFS : TOOL_DEFS.filter((t) => !HOST_PRIVILEGED_TOOLS.has(t?.function?.name));
   const __lifeDefs = (allowHostTools ? LIFE_DEFS : LIFE_DEFS.filter((t) => !HOST_PRIVILEGED_TOOLS.has(t?.function?.name))).concat([MORE_TOOLS_DEF]);
+  const __chatLightDefs = TOOL_DEFS.filter((t) => SELF_SOV_TOOLS.has(t?.function?.name)).concat([MORE_TOOLS_DEF]);
   const used = [];
   let __solving = __isSolveReq;
   // 2026-12-09 省钱改造①：过日子默认只挂常驻那批 + 一张「要看别的工具吗」的牌子；
-  // 排错/工程回合、或她自己调过 more_tools（或升过解题档）就整包装上。每步重算，所以 mid-turn 也能升级。
+  // 排错/工程回合、或她自己调过 more_tools（无论本轮是否命中关键词）立刻整包装上。每步重算，所以 mid-turn 也能升级。
   const __defsNow = () => {
     if (!useTools) return null;
-    if (mountTools && (__solving || used.some((u) => u.name === 'more_tools'))) return __fullDefs;
+    if (used.some((u) => u.name === 'more_tools')) return __fullDefs;
+    if (mountTools && (__solving || input.channelId === 'self:evolve')) return __fullDefs;
     if (mountTools) return __lifeDefs;
-    return TOOL_DEFS.filter((t) => SELF_SOV_TOOLS.has(t?.function?.name));
+    return __chatLightDefs;
   };
   // 2026-12-01 主人要看「从跑模型到出话」的过程：给一个可选的观察口，不传就跟以前一样。
   const trace = typeof input.trace === 'function' ? input.trace : null;
@@ -528,9 +533,10 @@ export async function oneTurn(db, input = {}) {
   //   聊天：60 秒 / 6 步封顶，到点就用手里已有的说一句（该干的活去后台锅里）；别的用途 6 分钟。
   //   聊天回合也不许再走下面「顶到了 → 升到最高档重来一次」那条路，那正是步数失控的来源。
   const __chatTurn = __purpose === 'chat';
-  let __deadline = t0 + (__chatTurn ? (__solving ? 180_000 : 60_000) : 4 * 60_000);
-  // 2026-12-09 降本算法①：自主拍子合理封顶 14 步（防 36 步滚雪球烧 61K Token），解题档 16 步
-  let __stepCap = __chatTurn ? (__solving ? 16 : 6) : Math.min(budget.steps, __solving ? 16 : 14);
+  const __bgTask = __purpose === 'computer_task';
+  let __deadline = t0 + (__chatTurn ? (__solving ? 180_000 : 60_000) : (__bgTask ? 12 * 60_000 : 4 * 60_000));
+  // 2026-12-09 降本算法① + 2026-12-13 电脑后台独立预算：前台聊天 6 步，自主拍 14 步，电脑后台硬核任务 25 步
+  let __stepCap = __chatTurn ? (__solving ? 16 : 6) : (__bgTask ? 25 : Math.min(budget.steps, __solving ? 16 : 14));
   const __timeUp = () => Date.now() > __deadline;
   // 2026-12-09 降本算法②：纯本地滑动折叠旧工具结果——保留最近 3 条完整 tool 原文，更早超长返回只留首尾摘要
   const compactOldToolResults = () => {

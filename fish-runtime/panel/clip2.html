@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>alpha test</title>
+<style>html,body{margin:0;background:transparent}#c{display:block}</style>
+</head><body>
+<script src="/vendor/pixi.min.js"></script>
+<script src="/vendor/live2dcubismcore.min.js"></script>
+<script src="/vendor/pixi-live2d-display-cubism4.min.js"></script>
+<script>
+window.__log = [];
+const log = (m) => { window.__log.push(String(m)); };
+(async () => {
+  try {
+    const q = new URLSearchParams(location.search);
+    const w = parseInt(q.get('w') || '340', 10);
+    const h = parseInt(q.get('h') || '680', 10);
+    const app = new PIXI.Application({ backgroundAlpha: 0, antialias: true, width: w, height: h, resolution: 1 });
+    document.body.appendChild(app.view);
+    PIXI.live2d.config.autoUpdate = false;
+    const model = await PIXI.live2d.Live2DModel.from('/live2d/dfy/dfy.model3.json', { autoInteract: false, autoUpdate: false });
+    model.internalModel.renderer.setClippingMaskBufferSize(4096);
+    model.internalModel.motionManager.stopAllMotions();
+    model.internalModel.physics = null;   // 静止，方便比对
+    const s = Math.min(app.renderer.width / model.width, app.renderer.height / model.height);
+    model.scale.set(s);
+    model.x = (app.renderer.width - model.width * s) / 2;
+    model.y = (app.renderer.height - model.height * s) / 2;
+    app.stage.addChild(model);
+    window.__m = model; window.__app = app;
+    let n = 0;
+    app.ticker.add(() => { try { model.update(16.7); } catch (e) {} if (++n > 6) window.__ready = 1; });
+    log('ok ' + w + 'x' + h + ' s=' + s.toFixed(4) + ' mw=' + model.width.toFixed(1) + ' mh=' + model.height.toFixed(1));
+  } catch (e) { log('boom ' + e.message); window.__ready = 1; }
+})();
+</script>
+</body></html>

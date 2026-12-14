@@ -1,12 +1,8 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 梗库（2026-11-30）：从 dsh-memewiki 扒出来，直接读本地那份 sqlite（6939 条）。
 // 只读，不开写连接——她查梗不该动别人的库。
 import { DatabaseSync } from 'node:sqlite';
 
-const DB = `${__CYBER_HOME}/fish-soul/memory/memes.db`;
+const DB = ((process.env.DSH_HOME || '.') + '/fish-soul/memory/memes.db');
 let db = null;
 function open() {
   if (db) return db;

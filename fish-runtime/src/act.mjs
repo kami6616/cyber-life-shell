@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 心跳真动手：不再是「想」，而是真做一两件小事
 // 注意：插件还在跑（它是唯一写者），所以这里只做「读」和「写自己的目录」，
 // 不往 soul.db 写任何东西。等切 live 之后再把记录补回库里。
@@ -13,7 +9,7 @@ import { logLine, SOUL_DIR } from './config.mjs';
 const FISH_SOUL = () => SOUL_DIR;
 import { chat } from './llm.mjs';
 
-const PKG = `${__CYBER_RT}/src/vendor`;
+const PKG = ((process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor');
 
 function firstN(arr, n = 6) {
   return (Array.isArray(arr) ? arr : []).slice(0, n);

@@ -1,9 +1,5 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 写 RESTART 的唯一入口（规矩 #61 指的就是这个文件）
-// 2026-12-04：这条规矩在 her 的本子里写着「只走 ${__CYBER_RT}\src\flag-restart.mjs」，
+// 2026-12-04：这条规矩在 her 的本子里写着「只走 E:\DSH\home\fish-runtime\src\flag-restart.mjs」，
 // 可 12-02 之后这个文件被删了，规矩指着一个不存在的文件——她照着做也做不到。
 // 现在把它补回来，内容和 run.mjs 的 handler 对齐：带 who/pid/原因，10 分钟内不许连写。
 //

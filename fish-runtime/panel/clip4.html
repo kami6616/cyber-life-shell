@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>part46 off test</title>
+<style>html,body{margin:0;background:transparent}#c{display:block}</style>
+</head><body>
+<script src="/vendor/pixi.min.js"></script>
+<script src="/vendor/live2dcubismcore.min.js"></script>
+<script src="/vendor/pixi-live2d-display-cubism4.min.js"></script>
+<script>
+window.__log = [];
+const log = (m) => { window.__log.push(String(m)); };
+(async () => {
+  try {
+    const q = new URLSearchParams(location.search);
+    const w = parseInt(q.get('w') || '420', 10);
+    const h = parseInt(q.get('h') || '800', 10);
+    const app = new PIXI.Application({ backgroundAlpha: 0, antialias: true, width: w, height: h, resolution: 1 });
+    document.body.appendChild(app.view);
+    PIXI.live2d.config.autoUpdate = false;
+    const model = await PIXI.live2d.Live2DModel.from('/live2d/dfy/dfy.model3.json', { autoInteract: false, autoUpdate: false });
+    model.internalModel.motionManager.stopAllMotions();
+    model.internalModel.physics = null;
+
+    // 每帧钉住 Part46（鼻子，靠 multiply+screen 混色的那层）为透明
+    const cm = model.internalModel.coreModel;
+    const pid = 'Part46';
+    const idx = Array.from(cm._partIds).indexOf(pid);
+    const pin = () => { try { cm.setPartOpacityById(pid, 0); } catch (e) {} };
+    window.__pinPart = pin;
+
+    const s = Math.min(app.renderer.width / model.width, app.renderer.height / model.height);
+    model.scale.set(s);
+    model.x = (app.renderer.width - model.width * s) / 2;
+    model.y = (app.renderer.height - model.height * s) / 2;
+    app.stage.addChild(model);
+    window.__m = model; window.__app = app;
+    let n = 0;
+    app.ticker.add(() => {
+      try { model.update(16.7); } catch (e) {}
+      pin();
+      if (++n > 6) window.__ready = 1;
+    });
+    log('ok idx=' + idx);
+  } catch (e) { log('boom ' + e.message); window.__ready = 1; }
+})();
+</script>
+</body></html>

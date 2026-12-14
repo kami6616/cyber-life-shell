@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 她该怎么说：不写规矩，给她看「她自己说过的地道原话」和「真人随口说话的感觉」。
 // 2026-12-06 升级两层声线架构：
 //   1. 核心层（state/self-voice.json）：小鱼自己的专属声线微对话库（从真实高分互动自动沉淀，防止被外网路人带偏声线）；
@@ -12,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-const DB = `${__CYBER_HOME}/fish-soul/soul.db`;
-const SELF_VOICE_FILE = `${__CYBER_RT}/state/self-voice.json`;
+const DB = ((process.env.DSH_HOME || '.') + '/fish-soul/soul.db');
+const SELF_VOICE_FILE = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/self-voice.json');
 const MAX_SELF_PAIRS = 120;
 
 const RULES = [
@@ -42,6 +38,8 @@ const SEED_PAIRS = [
   { scene: 'praised', u: '这次还挺利索的', a: '那必须的，少小看我，夸两句我就飘给你看', seed: true },
   { scene: 'joke', u: '又在这偷懒呢', a: '哪有偷懒，这叫给脑子放个风', seed: true },
   { scene: 'comfort', u: '今天有点烦', a: '咋了，谁惹你了？想吐槽就倒给我，不想说我就静静蹲边上', seed: true },
+  { scene: 'pushed', u: '你是猪吗，这都学不会', a: '你才是猪呢，大晚上的专挑我刺儿', seed: true },
+  { scene: 'joke', u: '你又偷懒了是不是', a: '得嘞，这叫战略性充电，少给我扣帽子', seed: true },
 ];
 
 export function sceneOf(text) {
@@ -52,7 +50,7 @@ export function sceneOf(text) {
 
 const META = /人格卡|提示词|补丁|插件|日志|接口|代码|模型|token|配置|重启|部署|数据库|脚本|参数|代理|服务器|抓取|调试|报错|额度|会话|上下文|记忆库|表情包|抖音号|B站号|贴吧插件|\[CQ:/i;
 const INSTR = /我让你|让我学|教你|按我说的|照我说的|我给你下命令|记住我说|学一学|去学学/;
-const AI_STIFF = /首先|其次|此外|总而言之|综上所述|需要注意的是|如果你有需要|希望这对你有帮助|建议你|可以尝试|我认|守着你|接住话|接住你|攒着|攒下|硌着|锅里|这一拍|我兜里|^中[\s，,。!！]?$/;
+const AI_STIFF = /首先|其次|此外|总而言之|综上所述|需要注意的是|如果你有需要|希望这对你有帮助|建议你|可以尝试|我认|守着你|接住话|接住你|攒着|攒下|硌着|锅里|这一拍|我兜里|坐着还是躺着|懒得跟你计较|反正是你养的|笨蛋就笨蛋吧|你说的是这个吧|倒车雷达|冰箱在厨房|^中[\s，,。!！]?$/;
 
 function usable(line) {
   const s = String(line ?? '').trim();

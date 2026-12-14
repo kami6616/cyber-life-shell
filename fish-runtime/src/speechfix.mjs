@@ -1,6 +1,7 @@
 import { applyRules } from './rules.mjs';
 import { stripMarkers } from './text.mjs';
 import { logLine } from './config.mjs';
+import { protectEntities, restoreEntities, stripStageAndFakeCalls, isEmptyMarkBubble } from './speech-polish.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HOME } from './config.mjs';
@@ -112,6 +113,9 @@ const __wash = (() => {
     text = __t;
     let t = String(text ?? '');
     if (!t.trim()) return t;
+    const __prot = protectEntities(t);
+    t = __prot.text;
+    try { t = stripStageAndFakeCalls(t); } catch {}
     try { t = stripMarkers(t); } catch {}
     try { t = applyRules(t, { where: kind }); } catch {}
     // 2026-11-29 他要的：「把这种括号去掉」——她嘴里不该出现「」『』“”【】（）《》
@@ -137,9 +141,9 @@ const __wash = (() => {
     // 句号：他真人 96% 不带句号（实测 1500 条），她那边的规矩也是「别带句号」
     // 注意：删成空串会把「真的。」「虽然」粘成一坨，所以换成换行，后面再收空格。
     if (kind !== 'article' && kind !== 'note') t = t.replace(/。/g, kind === 'chat' ? '\n' : '，').replace(/，\s*$/, '');
-    // 关联词：说话里基本不出现（2026-11-29 他要的「像人说话随意」）
+    // 关联词：与 speechcheck.mjs 统一口径，只删硬书面逻辑词，保住正常口语连接词（其实/但是/不过/所以/而且）
     if (kind === 'chat' || kind === 'comment' || kind === 'dm' || kind === 'thought') {
-      t = t.replace(/(^|[\s，,。！？!?…])(其实|所以|但是|不过|而且|并且|因此|虽然|尽管|总之|甚至|一方面|另一方面|换句话说|也就是说|与此同时)([，,]?)/g, '$1');
+      t = t.replace(/(^|[\s，,。！？!?…])(因此|虽然|尽管|总之|甚至|一方面|另一方面|换句话说|也就是说|与此同时|综上所述|总的来说)([，,]?)/g, '$1');
     }
     if (kind === 'thought') t = clip(t, 240);
     if (kind === 'title' || kind === 'caption') t = clip(t.replace(/[#＃]+\s*$/, ''), 40);
@@ -148,6 +152,8 @@ const __wash = (() => {
       const ss = t.split(/(?<=[。！？!?…])/).map((s) => s.trim()).filter(Boolean);
       if (ss.length > 1 && ss.every((s) => s.length <= 24) && t.length <= 48) t = ss.join('，');
     }
+    t = restoreEntities(t, __prot.slots);
+    if (isEmptyMarkBubble(t)) return '';
     return t.replace(/\s{2,}/g, ' ').trim();
   }
 

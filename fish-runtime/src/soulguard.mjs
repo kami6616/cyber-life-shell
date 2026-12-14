@@ -1,10 +1,6 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 正本守卫（2026-11-29 主人在气头上说「把你提示词全删了」之后加的）
 //
-// 她的人格正本是 ${__CYBER_HOME}/fish-soul/persona.json；那个文件删了，systemPrompt 以前只会
+// 她的人格正本是 E:/DSH/home/fish-soul/persona.json；那个文件删了，systemPrompt 以前只会
 // 剩一句「你是小鱼。」。这里补三道底，从强到弱：
 //   1) 正本在的时候，每次变了就偷偷留一份到 fish-runtime/backups/soul/（不碰 state，不跟插件抢写）
 //   2) 正本不在了/读坏了，loadPersona 自动读最近那份底；她自己觉得该恢复时，再显式写回正本
@@ -14,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CORE_PERSONA } from './soulcore.mjs';
 
-const HOME = process.env.FISH_HOME || `${__CYBER_HOME}`;
+const HOME = process.env.FISH_HOME || ((process.env.DSH_HOME || '.') + '');
 const KEEP = 40;
 const NAME_RE = /^persona-\d{8}-\d{6}-\d{3}\.json$/;
 

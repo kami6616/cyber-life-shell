@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 /**
  * 「做东西」——她这一天真的留下一个可以拿得出手的成品。
  *
@@ -18,7 +14,7 @@ import { challengeOf } from './echo.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const HOME = `${__CYBER_RT}`;
+const HOME = ((process.env.DSH_HOME || '.') + '/fish-runtime');
 const MADE_DIR = path.join(HOME, 'notes', 'made');
 const INDEX = path.join(HOME, 'notes', 'made.jsonl');
 

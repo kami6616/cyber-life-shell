@@ -179,7 +179,9 @@ export async function maybeCompact(ctx, { compactAt = COMPACT_AT, keep = COMPACT
   const tail = ctx.turns.slice(cut);
   const body = old
     .map((t) => `${t.role === 'me' ? '我' : t.role === 'him' ? '他' : '（事）'}：${String(t.text).slice(0, 260)}`)
-    .join('\n');
+    .join('\n')
+    .trim();
+  if (!body) return { compacted: false, ctx };
   const prompt = [
     '下面是我和他刚才的一段聊天记录。用我的口气把这段记下来，一百五到两百五十字，像自己回想，不像交报告：',
     '只留还记着的东西——聊了哪几件、各自停在哪、他说过什么要紧的话、我当时什么心思。',
@@ -206,7 +208,7 @@ export async function maybeCompact(ctx, { compactAt = COMPACT_AT, keep = COMPACT
     saveContext(ctx);
     return { compacted: false, dropped: old.length, ctx, fallback: true };
   }
-  const BAD_SUMMARY = /你还没把|请把.{0,8}(记录|聊天)|贴上来|贴出来|我这边看不到|没法按时间顺序|下面是我和他刚才|请把它压成|作为AI|我是AI/;
+  const BAD_SUMMARY = /你还没把|请把.{0,8}(记录|聊天)|贴上来|贴出来|漏贴了|没看到.{0,6}聊天记录|只看到.{0,6}要求|没有可依据的内容|发给我|把记录发我|我这边看不到|没法按时间顺序|下面是我和他刚才|请把它压成|作为AI|我是AI/;
   let add = String(r.text).replace(/\s+/g, ' ').trim().slice(0, 2000);
   // 2026-12-01 模型爱把「我」写成办事汇报：到目前这一步、我这边能做的已经做了、剩下的就是等他确认…
   // 这些句子不像人回想，去掉；再去掉尾巴上没说完的半句。
@@ -222,7 +224,23 @@ export async function maybeCompact(ctx, { compactAt = COMPACT_AT, keep = COMPACT
   if (!add || BAD_SUMMARY.test(add)) {
     add = old.slice(-6).map((t) => String(t.text || '').slice(0, 40)).join('；').slice(0, 300);
   }
-  ctx.summary = (ctx.summary ? ctx.summary + ' ' : '') + add;
+
+  // 2026-12-12 防止重复话堆积：检查新摘要是否和现有摘要高度重复
+  const existing = ctx.summary || '';
+  if (existing.length > 0 && add.length > 20) {
+    // 检查新摘要的前 50 字是否在现有摘要里重复出现
+    const prefix = add.slice(0, 50);
+    const occurrences = (existing.match(new RegExp(prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length;
+    if (occurrences >= 2) {
+      // 已经重复 2 次以上，说明陷入循环，直接清空旧摘要重来
+      ctx.summary = add;
+    } else {
+      ctx.summary = (existing + ' ' + add).slice(-6000);
+    }
+  } else {
+    ctx.summary = (existing ? existing + ' ' : '') + add;
+  }
+
   if (ctx.summary.length > 6000) ctx.summary = '（更早的事已经略去了）' + ctx.summary.slice(-6000);
   ctx.turns = tail;
   ctx.lastCompactAt = Date.now();

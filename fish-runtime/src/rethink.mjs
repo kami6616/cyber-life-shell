@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 重解释：同一段旧事，隔一阵子回头想，结论可能不一样。
 // 两个版本都留着——不是我记错了，是我变了。
 
@@ -11,7 +7,7 @@ import path from 'node:path';
 const DAY = 86_400_000;
 
 export function takesFile() {
-  return path.join(`${__CYBER_RT}`, 'state', 'takes.jsonl');
+  return path.join(((process.env.DSH_HOME || '.') + '/fish-runtime'), 'state', 'takes.jsonl');
 }
 
 export function loadTakes() {

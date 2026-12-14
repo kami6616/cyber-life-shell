@@ -1,18 +1,14 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 统一身体广播器（一魂双体：网页面板 Live2D 7901 + 桌宠本体 FishPet 39555）
 // 2026-12-06：所有请求均带短超时且静默兜底，绝不阻塞小鱼主循环或聊天回复。
 import fs from 'node:fs';
 import path from 'node:path';
 
 const PANEL_URL = `http://127.0.0.1:${process.env.PANEL_PORT || 7901}`;
-const SLEEP_BACKUP_FILE = `${__CYBER_RT}/state/pet-sleep-backup.json`;
+const SLEEP_BACKUP_FILE = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/pet-sleep-backup.json');
 const SLEEP_CUE = '闭眼 微低头 抿嘴';
 const PET_API_PATHS = [
   process.env.FISHPET_API || '',
-  `${__CYBER_HOME}/大肥鱼插件/api.json`,
+  'C:/Users/admin/大肥鱼插件/api.json',
 ].filter(Boolean);
 
 let __petCache = { at: 0, cfg: null };

@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 眼睛（2026-11-25）
 // 之前她只能说「刷到《XXX》」，那是标题，不是看见。
 // 这里给她三样：看封面、看抽帧拼图（一页几个瞬间）、认图里的字。
@@ -10,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CRED_PATH, HOME } from './config.mjs';
 
-const PKG = `${__CYBER_RT}/src/vendor`;
+const PKG = ((process.env.DSH_HOME || '.') + '/fish-runtime/src/vendor');
 const VL_BASE = 'https://maas.qianwenaiapi.com/compatible-mode/v1';
 const VL_MODEL = 'qwen3-vl-plus';
 

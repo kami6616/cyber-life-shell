@@ -212,7 +212,9 @@ let msgChain = Promise.resolve();
       if (!closed) {
         const wait = backoffMs;
         backoffMs = Math.min(60000, Math.round(backoffMs * 1.8));
-        log('ws retry in ' + Math.round(wait / 1000) + 's');
+        if (errStreak <= 3 || errStreak % 10 === 0) {
+          log('ws retry in ' + Math.round(wait / 1000) + 's' + (errStreak > 3 ? ` (streak ${errStreak})` : ''));
+        }
         setTimeout(open, wait);
       } else onClose?.();
     });

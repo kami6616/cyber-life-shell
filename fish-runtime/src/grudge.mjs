@@ -1,12 +1,8 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 记性有偏向：被冒犯、被冷落、被纠正，记得比被夸久（2026-11-27）
 // 心理学里最稳的一条：坏比好更重。夸我的人 30 天就淡，凶过我的人 90 天还硌手。
 import fs from 'node:fs';
 
-const FILE = `${__CYBER_RT}/state/grudge.json`;
+const FILE = ((process.env.DSH_HOME || '.') + '/fish-runtime/state/grudge.json');
 const HALF_LIFE_DAYS = { harsh: 90, corrected: 90, cold: 90, ignored: 90, praised: 30 };
 const LABEL = { harsh: '说话不好听', corrected: '纠正我', cold: '冷着我', ignored: '没理我', praised: '夸我' };
 
@@ -27,7 +23,7 @@ function load() {
 
 function save(items) {
   try {
-    fs.mkdirSync(`${__CYBER_RT}/state`, { recursive: true });
+    fs.mkdirSync(((process.env.DSH_HOME || '.') + '/fish-runtime/state'), { recursive: true });
     fs.writeFileSync(FILE, JSON.stringify({ items: items.slice(-400) }), 'utf8');
   } catch { /* 记不上不影响说话 */ }
 }
@@ -42,6 +38,7 @@ function decayed(it, now) {
 export function noteEvent({ who = 'master', kind = 'harsh', text = '', w = 1, now = Date.now() }) {
   const t = String(text || '').trim().slice(0, 60);
   if (!t || SYSTEM_PREFIX_RE.test(t)) return;
+  if (kind === 'harsh' && /(本地部署|生图模型|视频模型|显存)/.test(t)) return;
   if (kind === 'praised' && NEG_POS_RE.test(t)) return;
   const items = load();
   const last = items[items.length - 1];

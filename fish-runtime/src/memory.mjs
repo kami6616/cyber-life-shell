@@ -1,7 +1,3 @@
-import { fileURLToPath as __cUrl2Path } from 'node:url';
-import { dirname as __cDirname, resolve as __cResolve } from 'node:path';
-const __CYBER_RT = __cResolve(__cDirname(__cUrl2Path(import.meta.url)), '..');
-const __CYBER_HOME = __cResolve(__CYBER_RT, '..');
 // 记忆：直接读写 soul.db 的 memory 表
 // 2026-12-01 主人：「检索和弹跳靠的是连线」——关键词只负责挑种子，
 // 往外扩散交给星图的语义/实体边 + 我自己的锚点边/动作边；
@@ -15,7 +11,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { searchByVector } from './vec.mjs';
 
-const DB_PATH = process.env.SOUL_DB || `${__CYBER_HOME}/fish-soul/soul.db`;
+const DB_PATH = process.env.SOUL_DB || ((process.env.DSH_HOME || '.') + '/fish-soul/soul.db');
 const DB_ERR_LOG = path.join(path.dirname(DB_PATH), '..', 'fish-runtime', 'logs', 'db-errors.log');
 let _lastDbErrKey = '';
 let _lastDbErrAt = 0;
@@ -33,15 +29,20 @@ function reportDbErr(tag, err) {
   } catch {}
 }
 
-/** 带 SQLITE_BUSY 短退避重试与错误留痕的同步写库包装，彻底消灭静默失忆 */
+/** 带 SQLITE_BUSY / disk I/O 短退避重试与自动重连的同步写库包装，彻底消灭静默失忆 */
 function runDbWrite(fn, tag = 'db-write') {
-  const delays = [60, 180, 420];
+  const delays = [80, 220, 500];
   for (let i = 0; i <= delays.length; i += 1) {
     try {
       return { ok: true, value: fn() };
     } catch (e) {
       const msg = String(e?.message || e || '');
-      if (i < delays.length && /SQLITE_BUSY|database is locked|locked/i.test(msg)) {
+      const isTransient = /SQLITE_BUSY|database is locked|locked|disk I\/O error|SQLITE_IOERR/i.test(msg);
+      if (i < delays.length && isTransient) {
+        if (/disk I\/O error|SQLITE_IOERR/i.test(msg)) {
+          // 遇到 I/O 瞬断时主动重建共享写连接
+          try { _rw = null; } catch {}
+        }
         const end = Date.now() + delays[i];
         while (Date.now() < end) { /* 短暂同步退避等待 WAL 释放 */ }
         continue;
@@ -82,6 +83,7 @@ export function openDb({ write = false } = {}) {
       _rw = new DatabaseSync(DB_PATH);
       try { _rw.exec('PRAGMA busy_timeout=8000'); } catch {}
       try { _rw.exec('PRAGMA journal_mode=WAL'); } catch {}
+      try { _rw.exec('PRAGMA wal_autocheckpoint=1000'); } catch {}
       try { _rw.exec('PRAGMA synchronous=NORMAL'); } catch {}
       protectShared(_rw);
       _shared.add(_rw);
@@ -105,12 +107,18 @@ function memoryCols(db) {
   }
 }
 
+function ensureWriteDb(db) {
+  if (!db || db === _ro) return openDb({ write: true });
+  return db;
+}
+
 // ---------- 记一条流水（她说过的话、发出去的、收到的） ----------
 
 export function note(db, { kind = 'sent', channelId = '', who = '', text = '', title = '', reason = '' } = {}) {
   const at = Date.now();
   runDbWrite(() => {
-    db.prepare(
+    const wdb = ensureWriteDb(db);
+    wdb.prepare(
       'INSERT INTO behavior_log (at, kind, channel_id, title, who, text, reason) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).run(at, String(kind), String(channelId || ''), String(title || '').slice(0, 200), String(who || ''), String(text || '').slice(0, 4000), String(reason || '').slice(0, 400));
   }, 'memory.note');
@@ -172,10 +180,12 @@ export function remember(
 ) {
   const text = String(content || '').trim().slice(0, 2000);
   if (text.length < 3) return 0;
+  // 2026-12-10 修：若外部传入只读 db 或未传 db，内部自动获取写连接，彻底消灭 "attempt to write a readonly database"
+  const wdb = db || openDb({ write: true });
   // 同一件事三十天内不重复记（同 kind + 前 24 字一样就算同一条）
   try {
     const head = text.slice(0, 24);
-    const dup = db
+    const dup = wdb
       .prepare("SELECT id FROM memory WHERE character_id='feiyu' AND kind=? AND substr(content,1,24)=? AND created_at>? LIMIT 1")
       .get(String(kind), head, now - 30 * 86400_000);
     if (dup?.id) return Number(dup.id);
@@ -186,7 +196,7 @@ export function remember(
   let id = 0;
   const wr = runDbWrite(() => {
     const ch = /^qq|private:|group:/i.test(String(channelId || '')) ? 'qq' : 'self';
-    const r = db
+    const r = wdb
       .prepare(
         'INSERT INTO memory (character_id, owner_id, channel, channel_id, kind, content, keywords, importance, emotion, evidence, visibility, ' +
           'created_at, updated_at, status, recall_count, importance_locked, importance_auto_recalled) ' +
@@ -198,7 +208,7 @@ export function remember(
   if (!wr.ok) return 0;
   id = wr.value;
   try {
-    const n = maybeSupersede(db, id, text, kind, now);
+    const n = maybeSupersede(wdb, id, text, kind, now);
     if (n > 0) import('./arch.mjs').then((A) => A.signal('grow', 'supersede', { n })).catch(() => {});
   } catch {}
   return id;
@@ -226,9 +236,10 @@ export function maybeSupersede(db, newId, content, kind, now = Date.now()) {
   let EDGES = null;
   const grams = bigrams(content);
   if (grams.size < 6) return 0;
+  const wdb = ensureWriteDb(db);
   let cands = [];
   try {
-    cands = db
+    cands = wdb
       .prepare(
         "SELECT id, content, created_at, importance FROM memory WHERE character_id='feiyu' AND id<>? " +
           "AND COALESCE(status,'active')='active' AND kind NOT IN ('core','knowledge','skill','episode','weekly','diary') " +
@@ -260,7 +271,7 @@ export function maybeSupersede(db, newId, content, kind, now = Date.now()) {
   let n = 0;
   for (const h of hit.slice(0, 2)) {
     try {
-      db.prepare("UPDATE memory SET status='superseded', superseded_by=?, valid_to=?, updated_at=? WHERE id=? AND COALESCE(status,'active')='active'").run(
+      wdb.prepare("UPDATE memory SET status='superseded', superseded_by=?, valid_to=?, updated_at=? WHERE id=? AND COALESCE(status,'active')='active'").run(
         Number(newId),
         now,
         now,

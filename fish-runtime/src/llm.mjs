@@ -95,8 +95,13 @@ function noteUsage(row) {
   } catch {}
 }
 
-/** 额度/限流/不可用：换下一个模型还可能有救；别的一律当这条链都救不了 */
-const QUOTA_RE = /(429|402|quota|额度|insufficient|balance|余额|rate.?limit|no available|not available|capacity|overloaded|unavailable|模型不可用|无可用)/i;
+/**
+ * 2026-12-09 主人：`overloaded` 被当成额度撞顶，一撞就静默 10 分钟，上游只是**忙一下**她也跟着哑十
+ * 分钟。拆开：只有真正表示「额度/余额/被限流」的词才触发长冷静，`overloaded`/`unavailable` 这种
+ * 上游抖动走短退避（15s→45s→2min，最多 3 次），并且不记进 strikes。
+ */
+const TRANSIENT_RE = /(overloaded|service is overloaded|temporarily unavailable|unavailable|capacity)/i;
+const QUOTA_RE = /(429|402|quota|额度|insufficient|balance|余额|rate.?limit|no available|not available|模型不可用|无可用)/i;
 
 /**
  * 2026-12-01 主人让我查今天的运行：`logs\usage-2026-12-01.jsonl` 里 301 次失败、286 次是 429，
@@ -107,15 +112,53 @@ const QUOTA_RE = /(429|402|quota|额度|insufficient|balance|余额|rate.?limit|
 let quietUntil = 0;
 let strikes = 0;
 let lastBypass = 0;
+// 上游「忙」的短退避，跟额度冷静分开记：忙一下不该按额度算
+let shortUntil = 0;
+let shortStrikes = 0;
 
 export function quotaQuiet() {
   const left = quietUntil - Date.now();
   return left > 0 ? Math.ceil(left / 60_000) : 0;
 }
 
+/** 上游「忙」的短退避还剩几秒：跟额度冷静分开报，别让 run.mjs 把它当额度用尽歇 45 分钟 */
+export function busyQuiet() {
+  const left = shortUntil - Date.now();
+  return left > 0 ? Math.ceil(left / 1000) : 0;
+}
+
+export function busyText() {
+  const sec = busyQuiet();
+  return sec > 0 ? `上游忙，${sec} 秒后再试` : '';
+}
+
+/**
+ * 判一条错误属于哪类：
+ * - `busy`：上游只是忙/暂时不可用 → 短退避，不算额度
+ * - `quota`：真额度/限流/余额 → 长冷静
+ * - `''`：别的（内容被拒、超时…）换模型也没用
+ * 导出给 run.mjs / 排查用，逻辑只有这一处。
+ */
+export function errKind(errText) {
+  const s = String(errText || '');
+  if (TRANSIENT_RE.test(s) && !/quota|额度|insufficient|balance|余额|reset[s]?\s*in/i.test(s)) return 'busy';
+  if (QUOTA_RE.test(s)) return 'quota';
+  return '';
+}
+
+function noteTransientHit() {
+  shortStrikes = Math.min(shortStrikes + 1, 3);
+  const ms = [15_000, 45_000, 120_000][shortStrikes - 1] || 120_000;
+  shortUntil = Date.now() + ms + 1_000;
+  return true;
+}
+
 function noteQuotaHit(errText) {
   const s = String(errText || '');
-  if (!QUOTA_RE.test(s)) return false;
+  const kind = errKind(s);
+  // 上游忙：不读 reset、不翻倍、不算额度，短退避就够
+  if (kind === 'busy') return noteTransientHit();
+  if (kind !== 'quota') return false;
   let ms = 0;
   const h = s.match(/reset[s]?\s*in\s*(\d+)\s*h(?:\s*(\d+)\s*m)?/i);
   const m = s.match(/reset[s]?\s*in\s*(\d+)\s*m/i);
@@ -141,10 +184,17 @@ export async function chat({ messages, maxTokens = 1200, temperature = null, tim
   // 2026-12-05 体检 bug 32：以前冷却连他跟它说话都挡——他在那头喊，她这边只会「额度在冷却」。
   // 现在聊天回合每 2 分钟允许试一次（心跳/后台照旧静默）。
   const __quiet = quotaQuiet();
+  const __busy = busyQuiet();
   const __isChat = role === 'main' || role === 'chat';
   if (__quiet > 0) {
     if (!(__isChat && Date.now() - lastBypass > 120_000)) {
       return { ok: false, text: '', reasoning: '', toolCalls: [], message: null, usage: null, ms: 0, cooldown: true, quietMinutes: __quiet, error: `额度在冷却（还有 ${__quiet} 分钟）` };
+    }
+    lastBypass = Date.now();
+  } else if (__busy > 0) {
+    // 上游只是忙：聊天回合 15 秒后可以再试一次，心跳/后台老实歇满这一步，别一秒连撞
+    if (!(__isChat && Date.now() - lastBypass > 15_000)) {
+      return { ok: false, text: '', reasoning: '', toolCalls: [], message: null, usage: null, ms: 0, cooldown: true, busySeconds: __busy, error: busyText() };
     }
     lastBypass = Date.now();
   }
@@ -236,7 +286,7 @@ export async function chat({ messages, maxTokens = 1200, temperature = null, tim
     }
     tried.push(modelId(m));
     out = await attempt(maxTokens, modelId(m));
-    if (out.ok) { strikes = 0; break; }
+    if (out.ok) { strikes = 0; shortStrikes = 0; shortUntil = 0; break; }
     // 额度撞顶：同一个账号换模型也是撞同一堵墙，立刻停，别一秒连撞三四次
     if (noteQuotaHit(out.error)) break;
     // 网络抖（重试三次仍失败）：换下一个模型试试，可能是中转站某条线路塌了
